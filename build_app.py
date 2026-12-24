@@ -61,6 +61,16 @@ def extract_title(filepath, fallback_name):
     name = os.path.splitext(fallback_name)[0].replace("_", " ").replace("-", " ")
     return name.strip().capitalize()
 
+def build_title(folder_id, filepath, fname, idx):
+    # Tự động đặt tên cho mục Đề 12 HK1 Sở AG: de1_AG.html -> Đề Số 1 HK1 An Giang
+    if folder_id == "de_12hk1_so_ag":
+        stem = os.path.splitext(fname)[0]
+        m = re.search(r"de[_\-\s]*(\d+)", stem, re.IGNORECASE) or re.search(r"(\d+)", stem)
+        so_de = m.group(1) if m else str(idx)
+        return f"Đề Số {so_de} HK1 An Giang"
+    # Các thư mục còn lại giữ nguyên cách lấy từ thẻ <title>
+    return extract_title(filepath, fname)
+
 def detect_tag(fname, default_tag):
     low = fname.lower()
     if "3d" in low: return "Mô phỏng 3D"
@@ -83,13 +93,13 @@ def scan_category(cat_info):
 
     now_ts = datetime.datetime.now().timestamp()
     items = []
-    for fname in files:
+    for idx, fname in enumerate(files, start=1):
         fpath = os.path.join(folder_path, fname)
         mtime = os.path.getmtime(fpath)
         is_new = (now_ts - mtime) < (3 * 86400)
         items.append({
             "id": f"{folder_id}__{os.path.splitext(fname)[0]}",
-            "title": extract_title(fpath, fname),
+            "title": build_title(folder_id, fpath, fname, idx),
             "file": f"{folder_id}/{fname}",
             "tag": detect_tag(fname, cat_info["default_tag"]),
             "is_new": is_new
