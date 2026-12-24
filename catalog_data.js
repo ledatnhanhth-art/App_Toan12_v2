@@ -1,6 +1,6 @@
 window.APP_CATALOG = {
-  "updated_at": "24/12/2026 20:38",
-  "build_ts": 1798119515,
+  "updated_at": "24/12/2026 20:59",
+  "build_ts": 1798120770,
   "categories": [
     {
       "id": "de_12hk1_so_ag",
@@ -207,7 +207,7 @@ window.APP_CATALOG = {
           "tag": "Mô phỏng 3D",
           "is_new": true,
           "locked": true,
-          "file_enc": "ID8AOy02VFYdXlsSIDckKz5lAlZsUiEpPCooBllQXFtrPCU+JWsxTlxe"
+          "file_enc": "ID8AOy02VANaDgM6PTgwJSIGCQAqBQAcLjEyFCY4VAwqEhkEI343Pyg1"
         },
         {
           "id": "mo_phong__mo_phong_3d_toi_uu_thang_xe_cuu_hoa_fixed",
@@ -216,7 +216,7 @@ window.APP_CATALOG = {
           "tag": "Mô phỏng 3D",
           "is_new": true,
           "locked": true,
-          "file_enc": "ID8AOy02VFYdXlsSIDckKz5lAlZsQCI5AD4wBk5ZU11TEig6FCYsT25aXFUSNjYzID0UWUZeWA=="
+          "file_enc": "ID8AOy02VANaDgM6PTgwJSIGCQAqFwMMEiUqFDExWwoSPBQAEjMqPhoxVQUqBQUdKDRxIzE0Vg=="
         }
       ],
       "lock_control": true,
@@ -224,7 +224,7 @@ window.APP_CATALOG = {
       "locked_count": 2,
       "lock_message": "Phần mô phỏng đang tạm đóng. Giáo viên sẽ mở khóa khi giảng bài trên lớp.",
       "has_unlock_code": true,
-      "unlock_hash": "4ef1bca1"
+      "unlock_hash": "fa906c3c"
     }
   ]
 };

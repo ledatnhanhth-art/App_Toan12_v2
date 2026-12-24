@@ -19,7 +19,7 @@ MO_PHONG_LOCKED = True
 # Mật khẩu mở khóa nhanh ngay trên web dành cho Giáo viên khi trình chiếu trên lớp.
 # - Nhập mã (VD: "1234"): Khi đang đóng, GV bấm nút "Mở khóa" trên web để mở xem và bấm "Đóng lại" bất kỳ lúc nào.
 # - Để trống "": Khóa cứng hoàn toàn, trên web sẽ không hiện nút mở khóa và không xuất đường dẫn file.
-MO_PHONG_UNLOCK_CODE = "1234"
+MO_PHONG_UNLOCK_CODE = "ducle"
 
 # Thông báo hiển thị cho học sinh khi phần mô phỏng đang đóng
 MO_PHONG_LOCK_MESSAGE = "Phần mô phỏng đang tạm đóng. Giáo viên sẽ mở khóa khi giảng bài trên lớp."
