@@ -1,5 +1,5 @@
 {
-  "updated_at": "24/12/2026 17:17",
+  "updated_at": "24/12/2026 17:55",
   "categories": [
     {
       "id": "de_12hk1_so_ag",
@@ -10,121 +10,93 @@
       "btn_label": "✍ Làm bài ngay",
       "items": [
         {
-          "id": "de_12hk1_so_ag__de1",
+          "id": "de_12hk1_so_ag__de1_AG",
           "title": "Cụm 1 — Đề 1",
-          "file": "de_12hk1_so_ag/de1.html",
+          "file": "de_12hk1_so_ag/de1_AG.html",
           "tag": "Sở An Giang",
           "is_new": true
         },
         {
-          "id": "de_12hk1_so_ag__de2",
+          "id": "de_12hk1_so_ag__de2_AG",
           "title": "Cụm 2 — Đề 1",
-          "file": "de_12hk1_so_ag/de2.html",
+          "file": "de_12hk1_so_ag/de2_AG.html",
           "tag": "Sở An Giang",
           "is_new": true
         },
         {
-          "id": "de_12hk1_so_ag__de3",
+          "id": "de_12hk1_so_ag__de3_AG",
           "title": "Cụm 3 — Đề 1",
-          "file": "de_12hk1_so_ag/de3.html",
+          "file": "de_12hk1_so_ag/de3_AG.html",
           "tag": "Sở An Giang",
           "is_new": true
         },
         {
-          "id": "de_12hk1_so_ag__de4",
+          "id": "de_12hk1_so_ag__de4_AG",
           "title": "Cụm 4 — Đề 1",
-          "file": "de_12hk1_so_ag/de4.html",
+          "file": "de_12hk1_so_ag/de4_AG.html",
           "tag": "Sở An Giang",
           "is_new": true
         },
         {
-          "id": "de_12hk1_so_ag__de5",
+          "id": "de_12hk1_so_ag__de5_AG",
           "title": "Cụm 4 — Đề 2",
-          "file": "de_12hk1_so_ag/de5.html",
+          "file": "de_12hk1_so_ag/de5_AG.html",
           "tag": "Sở An Giang",
           "is_new": true
         },
         {
-          "id": "de_12hk1_so_ag__de6",
+          "id": "de_12hk1_so_ag__de6_AG",
           "title": "Cụm 5 — Đề 1",
-          "file": "de_12hk1_so_ag/de6.html",
+          "file": "de_12hk1_so_ag/de6_AG.html",
           "tag": "Sở An Giang",
           "is_new": true
         },
         {
-          "id": "de_12hk1_so_ag__de7",
+          "id": "de_12hk1_so_ag__de7_AG",
           "title": "Cụm 5 — Đề 2",
-          "file": "de_12hk1_so_ag/de7.html",
+          "file": "de_12hk1_so_ag/de7_AG.html",
           "tag": "Sở An Giang",
           "is_new": true
         },
         {
-          "id": "de_12hk1_so_ag__de8",
+          "id": "de_12hk1_so_ag__de8_AG",
           "title": "Cụm 6 — Đề 1",
-          "file": "de_12hk1_so_ag/de8.html",
+          "file": "de_12hk1_so_ag/de8_AG.html",
           "tag": "Sở An Giang",
           "is_new": true
         },
         {
-          "id": "de_12hk1_so_ag__de9",
+          "id": "de_12hk1_so_ag__de9_AG",
           "title": "Cụm 6 — Đề 2",
-          "file": "de_12hk1_so_ag/de9.html",
+          "file": "de_12hk1_so_ag/de9_AG.html",
           "tag": "Sở An Giang",
           "is_new": true
         },
         {
-          "id": "de_12hk1_so_ag__de10",
+          "id": "de_12hk1_so_ag__de10_AG",
           "title": "Cụm 7 — Đề 1",
-          "file": "de_12hk1_so_ag/de10.html",
+          "file": "de_12hk1_so_ag/de10_AG.html",
           "tag": "Sở An Giang",
           "is_new": true
         },
         {
-          "id": "de_12hk1_so_ag__de11",
+          "id": "de_12hk1_so_ag__de11_AG",
           "title": "Cụm 7 — Đề 2",
-          "file": "de_12hk1_so_ag/de11.html",
+          "file": "de_12hk1_so_ag/de11_AG.html",
           "tag": "Sở An Giang",
           "is_new": true
         },
         {
-          "id": "de_12hk1_so_ag__de12",
+          "id": "de_12hk1_so_ag__de12_AG",
           "title": "Cụm 7 — Đề 3",
-          "file": "de_12hk1_so_ag/de12.html",
+          "file": "de_12hk1_so_ag/de12_AG.html",
           "tag": "Sở An Giang",
           "is_new": true
         },
         {
-          "id": "de_12hk1_so_ag__de13",
+          "id": "de_12hk1_so_ag__de13_AG",
           "title": "Cụm 8 — Đề 1",
-          "file": "de_12hk1_so_ag/de13.html",
-          "tag": "Sở An Giang",
-          "is_new": true
-        },
-        {
-          "id": "de_12hk1_so_ag__de14",
-          "title": "Cụm 8 — Đề 2",
-          "file": "de_12hk1_so_ag/de14.html",
-          "tag": "Sở An Giang",
-          "is_new": true
-        },
-        {
-          "id": "de_12hk1_so_ag__de15",
-          "title": "Cụm 9 — Đề 1",
-          "file": "de_12hk1_so_ag/de15.html",
-          "tag": "Sở An Giang",
-          "is_new": true
-        },
-        {
-          "id": "de_12hk1_so_ag__de16",
-          "title": "Cụm 9 — Đề 2",
-          "file": "de_12hk1_so_ag/de16.html",
-          "tag": "Sở An Giang",
-          "is_new": true
-        },
-        {
-          "id": "de_12hk1_so_ag__de17",
-          "title": "Cụm 10 — Đề 1",
-          "file": "de_12hk1_so_ag/de17.html",
+          "file": "de_12hk1_so_ag/de13_AG.html",
           "tag": "Sở An Giang",
           "is_new": true
         }
