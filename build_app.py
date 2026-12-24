@@ -19,18 +19,19 @@ MO_PHONG_LOCKED = True
 # Mật khẩu mở khóa nhanh ngay trên web dành cho Giáo viên khi trình chiếu trên lớp.
 # - Nhập mã (VD: "1234"): Khi đang đóng, GV bấm nút "Mở khóa" trên web để mở xem và bấm "Đóng lại" bất kỳ lúc nào.
 # - Để trống "": Khóa cứng hoàn toàn, trên web sẽ không hiện nút mở khóa và không xuất đường dẫn file.
-MO_PHONG_UNLOCK_CODE = "nhanle"
+MO_PHONG_UNLOCK_CODE = "1234"
 
 # Thông báo hiển thị cho học sinh khi phần mô phỏng đang đóng
 MO_PHONG_LOCK_MESSAGE = "Phần mô phỏng đang tạm đóng. Giáo viên sẽ mở khóa khi giảng bài trên lớp."
 
 # (Tùy chọn) Khóa riêng từng file khi MO_PHONG_LOCKED = False (ghi đúng tên file .html trong thư mục mo_phong/)
-# Ví dụ: MO_PHONG_LOCKED_FILES = ["mo_phong_3d_flycam.html"]
 MO_PHONG_LOCKED_FILES = []
 
 # (Tùy chọn) Mở riêng từng file ngay cả khi MO_PHONG_LOCKED = True
-# Ví dụ: MO_PHONG_UNLOCKED_FILES = ["mo_phong_xe_cuu_hoa.html"]
 MO_PHONG_UNLOCKED_FILES = []
+
+# Tự động xóa lưu tên / lớp học sinh cũ trong tất cả các file đề thi HTML mỗi khi chạy build_app.py
+AUTO_CLEAR_STUDENT_NAME = True
 
 # 4 danh mục mặc định cố định thứ tự
 DEFAULT_CATEGORIES = [
@@ -73,6 +74,159 @@ DEFAULT_CATEGORIES = [
 ]
 
 IGNORE_DIRS = {".git", ".github", "__pycache__", "node_modules", "assets", "_backup_truoc_khi_sua"}
+
+NO_SAVE_HELPER_JS = """
+// [PATCH_NO_SAVE_NAME_V2] Luôn để trống ô Họ và tên & Lớp, không lưu localStorage, chặn gợi ý trình duyệt
+(function () {
+  function wipeSavedStudentKeys() {
+    try {
+      localStorage.removeItem("toan12_last_student");
+      for (var i = localStorage.length - 1; i >= 0; i--) {
+        var k = localStorage.key(i);
+        if (k && k.toLowerCase().indexOf("last_student") !== -1) {
+          localStorage.removeItem(k);
+        }
+      }
+    } catch (e) {}
+  }
+  function clearStudentFields() {
+    wipeSavedStudentKeys();
+    var textIds = ["inpName", "stu-name", "stu-class"];
+    for (var i = 0; i < textIds.length; i++) {
+      var el = document.getElementById(textIds[i]);
+      if (el && !el.dataset.userTyped) {
+        el.value = "";
+        el.setAttribute("autocomplete", "new-password");
+        el.setAttribute("autocorrect", "off");
+        el.setAttribute("spellcheck", "false");
+        el.setAttribute("name", "hs_tmp_" + Math.random().toString(36).slice(2, 9));
+        if (!el.dataset.boundClean) {
+          el.dataset.boundClean = "1";
+          el.addEventListener("input", function () { this.dataset.userTyped = "1"; });
+        }
+      }
+    }
+    var sel = document.getElementById("inpClass");
+    if (sel && sel.tagName === "SELECT" && !sel.dataset.userPicked) {
+      sel.selectedIndex = 0;
+      sel.value = "";
+      if (!sel.dataset.boundClean) {
+        sel.dataset.boundClean = "1";
+        sel.addEventListener("change", function () { this.dataset.userPicked = "1"; });
+      }
+    }
+  }
+  clearStudentFields();
+  window.addEventListener("DOMContentLoaded", clearStudentFields);
+  window.addEventListener("pageshow", function () {
+    ["inpName", "stu-name", "stu-class", "inpClass"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) { delete el.dataset.userTyped; delete el.dataset.userPicked; }
+    });
+    clearStudentFields();
+  });
+  setTimeout(clearStudentFields, 60);
+  setTimeout(clearStudentFields, 250);
+})();
+"""
+
+def patch_input_tag(content: str, input_id: str) -> tuple[str, bool]:
+    pattern = re.compile(rf'<input\b[^>]*\bid=["\']{re.escape(input_id)}["\'][^>]*>', re.IGNORECASE)
+    changed = False
+
+    def repl(match):
+        nonlocal changed
+        tag = match.group(0)
+        orig_tag = tag
+        if re.search(r'\bautocomplete=["\'][^"\']*["\']', tag, re.IGNORECASE):
+            tag = re.sub(r'\bautocomplete=["\'][^"\']*["\']', 'autocomplete="new-password"', tag, flags=re.IGNORECASE)
+        else:
+            tag = tag[:-1] + ' autocomplete="new-password">'
+        if 'autocorrect=' not in tag.lower():
+            tag = tag[:-1] + ' autocorrect="off">'
+        if 'spellcheck=' not in tag.lower():
+            tag = tag[:-1] + ' spellcheck="false">'
+        if tag != orig_tag:
+            changed = True
+        return tag
+
+    new_content = pattern.sub(repl, content, count=1)
+    return new_content, changed
+
+def sanitize_exam_html_file(fpath: str) -> bool:
+    """Tự động tắt lưu tên & lớp cũ trong file đề thi HTML."""
+    try:
+        with open(fpath, "r", encoding="utf-8") as f:
+            original = f.read()
+    except Exception:
+        return False
+
+    has_target = any(k in original for k in ('id="inpName"', "id='inpName'", 'id="stu-name"', "id='stu-name'"))
+    if not has_target:
+        return False
+
+    content = original
+
+    # 1. Tắt autofill trên thẻ input tên & lớp
+    for inp_id in ("inpName", "stu-name", "stu-class"):
+        if f'id="{inp_id}"' in content or f"id='{inp_id}'" in content:
+            content, _ = patch_input_tag(content, inp_id)
+
+    # 2. Xóa đoạn tự điền tên & lớp từ localStorage (mẫu 20 đề An Giang)
+    old_load_pattern = re.compile(
+        r'(?:const|let|var)\s+lastStudent\s*=\s*localStorage\.getItem\(["\'][^"\']*last_student[^"\']*["\']\);\s*'
+        r'if\s*\(lastStudent\)\s*\{\s*try\s*\{[\s\S]*?\}\s*catch(?:\s*\([^)]*\))?\s*\{\s*\}\s*\}',
+        re.MULTILINE,
+    )
+    content = old_load_pattern.sub(
+        'try { localStorage.removeItem("toan12_last_student"); } catch (e) {}\n'
+        '  const _inpNameInit = document.getElementById("inpName");\n'
+        '  if (_inpNameInit) _inpNameInit.value = "";\n'
+        '  if (typeof selClass !== "undefined" && selClass) { selClass.selectedIndex = 0; selClass.value = ""; }',
+        content,
+    )
+
+    # 3. Xóa mọi lệnh lưu last_student vào localStorage
+    content = re.sub(
+        r'localStorage\.setItem\(["\'][^"\']*last_student[^"\']*["\']\s*,[^;]*\);?',
+        '/* Khong luu ten/lop hoc sinh */',
+        content,
+    )
+
+    # 4. Mẫu đề các Sở: bỏ tự điền #stu-name và #stu-class từ bài làm dở
+    content = content.replace("document.getElementById('stu-name').value = saved.studentName || '';", "document.getElementById('stu-name').value = '';")
+    content = content.replace("document.getElementById('stu-class').value = saved.studentClass || '';", "document.getElementById('stu-class').value = '';")
+
+    old_reset = "document.getElementById('btn-resume').classList.add('hidden');"
+    if old_reset in content and "var _sn = document.getElementById('stu-name');" not in content:
+        content = content.replace(
+            old_reset,
+            old_reset + "\n  var _sn = document.getElementById('stu-name'); if (_sn) _sn.value = '';\n"
+                        "  var _sc = document.getElementById('stu-class'); if (_sc) _sc.value = '';",
+            1,
+        )
+
+    # 5. Thay thế bản patch V1 cũ (nếu có) hoặc chèn bản V2 mới nhất vào cuối thẻ </script>
+    if "[PATCH_NO_SAVE_NAME]" in content and "[PATCH_NO_SAVE_NAME_V2]" not in content:
+        content = re.sub(
+            r'// \[PATCH_NO_SAVE_NAME\][\s\S]*?\}\)\(\);',
+            NO_SAVE_HELPER_JS.strip(),
+            content,
+            count=1,
+        )
+    elif "[PATCH_NO_SAVE_NAME_V2]" not in content:
+        idx = content.rfind("</script>")
+        if idx != -1:
+            content = content[:idx] + "\n" + NO_SAVE_HELPER_JS + "\n" + content[idx:]
+
+    if content != original:
+        try:
+            with open(fpath, "w", encoding="utf-8") as f:
+                f.write(content)
+            return True
+        except Exception:
+            return False
+    return False
 
 def fnv1a_hex(text: str) -> str:
     """Hàm băm FNV-1a 32-bit khớp 100% giữa Python và JS (chạy tốt cả offline file://)."""
@@ -134,7 +288,6 @@ def build_title(folder_id, filepath, fname, idx):
         m = re.search(r"de[_\-\s]*(\d+)", stem, re.IGNORECASE) or re.search(r"(\d+)", stem)
         so_de = m.group(1) if m else str(idx)
         return f"Đề Số {so_de} HK1 An Giang"
-    # Các thư mục còn lại giữ nguyên cách lấy từ thẻ <title>
     return extract_title(filepath, fname)
 
 def detect_tag(fname, default_tag):
@@ -158,7 +311,7 @@ def is_simulation_item_locked(fname: str, section_locked: bool) -> bool:
         return low not in unlocked_set
     return low in locked_set
 
-def scan_category(cat_info, mo_phong_locked: bool):
+def scan_category(cat_info, mo_phong_locked: bool, stats: dict):
     folder_id = cat_info["id"]
     folder_path = os.path.join(BASE_DIR, folder_id)
     os.makedirs(folder_path, exist_ok=True)
@@ -173,6 +326,12 @@ def scan_category(cat_info, mo_phong_locked: bool):
     locked_count = 0
     for idx, fname in enumerate(files, start=1):
         fpath = os.path.join(folder_path, fname)
+
+        # Tự động vá file đề thi để không lưu tên/lớp học sinh cũ
+        if AUTO_CLEAR_STUDENT_NAME and not is_sim_cat:
+            if sanitize_exam_html_file(fpath):
+                stats["patched_name_files"] += 1
+
         mtime = os.path.getmtime(fpath)
         is_new = (now_ts - mtime) < (3 * 86400)
         rel_file = f"{folder_id}/{fname}"
@@ -233,13 +392,14 @@ def main():
 
     categories = []
     known_ids = set()
+    stats = {"patched_name_files": 0}
 
     # 1. Quét 4 thư mục chính
     for cat in DEFAULT_CATEGORIES:
-        categories.append(scan_category(cat, mo_phong_locked))
+        categories.append(scan_category(cat, mo_phong_locked, stats))
         known_ids.add(cat["id"])
 
-    # 2. Tự động nhận diện thêm các thư mục mới do thầy tạo thêm nếu có chứa file .html
+    # 2. Tự động nhận diện thêm các thư mục mới có chứa file .html
     for entry in sorted(os.listdir(BASE_DIR), key=natural_key):
         full = os.path.join(BASE_DIR, entry)
         if os.path.isdir(full) and entry not in known_ids and entry not in IGNORE_DIRS and not entry.startswith("."):
@@ -255,18 +415,17 @@ def main():
                     "default_tag": pretty_name,
                     "btn_label": "▶ Mở tài liệu"
                 }
-                categories.append(scan_category(extra_cat, mo_phong_locked))
+                categories.append(scan_category(extra_cat, mo_phong_locked, stats))
 
     catalog = {
         "updated_at": datetime.datetime.now().strftime("%d/%m/%Y %H:%M"),
+        "build_ts": int(datetime.datetime.now().timestamp()),
         "categories": categories
     }
 
-    # Ghi catalog.json (cho Web / GitHub Pages / Netlify)
     with open(os.path.join(BASE_DIR, "catalog.json"), "w", encoding="utf-8") as f:
         json.dump(catalog, f, ensure_ascii=False, indent=2)
 
-    # Ghi catalog_data.js (để mở trực tiếp index.html offline trên máy tính vẫn chạy được!)
     with open(os.path.join(BASE_DIR, "catalog_data.js"), "w", encoding="utf-8") as f:
         f.write("window.APP_CATALOG = " + json.dumps(catalog, ensure_ascii=False, indent=2) + ";\n")
 
@@ -277,6 +436,9 @@ def main():
             status_txt = "DANG DONG/KHOA" if c.get("locked") else "DANG MO"
             extra = f"  [{status_txt} | Khoa {c.get('locked_count', 0)}/{len(c['items'])} file]"
         print(f"  - {c['name']} ({c['id']}/): {len(c['items'])} file{extra}")
+
+    if stats["patched_name_files"] > 0:
+        print(f"[XOA LUU TEN] Da tu dong cap nhat {stats['patched_name_files']} file de thi de luon de trong o Ho ten & Lop!")
 
     # Tự động push lên GitHub Pages nếu thư mục đã kết nối Git
     if os.path.isdir(os.path.join(BASE_DIR, ".git")):

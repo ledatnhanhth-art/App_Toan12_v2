@@ -352,6 +352,17 @@
   <!-- Fallback cho chế độ mở offline trực tiếp trên máy tính -->
   <script src="./catalog_data.js"></script>
   <script>
+    function wipeLastStudentCache() {
+      try {
+        localStorage.removeItem("toan12_last_student");
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const k = localStorage.key(i);
+          if (k && k.toLowerCase().includes("last_student")) localStorage.removeItem(k);
+        }
+      } catch {}
+    }
+    wipeLastStudentCache();
+
     const DONE_KEY = "toan12_done_v2";
     const THEME_KEY = "toan12_theme_v2";
     const UNLOCK_SESSION_KEY = "toan12_mp_unlock_code_v1";
@@ -688,10 +699,30 @@
         showToast("Không mở được đường dẫn mô phỏng.");
         return;
       }
+      wipeLastStudentCache();
+      const cacheBustedUrl = targetFile + (targetFile.includes("?") ? "&" : "?") + "v=" + (catalog.build_ts || Date.now());
       currentViewingId = item.id;
       document.getElementById("viewer-title").textContent = item.title;
-      document.getElementById("viewer-ext").href = targetFile;
-      document.getElementById("viewer-frame").src = targetFile;
+      document.getElementById("viewer-ext").href = cacheBustedUrl;
+      const frame = document.getElementById("viewer-frame");
+      frame.onload = function () {
+        wipeLastStudentCache();
+        try {
+          const doc = frame.contentDocument || frame.contentWindow.document;
+          if (!doc) return;
+          ["inpName", "stu-name", "stu-class"].forEach(id => {
+            const el = doc.getElementById(id);
+            if (el) {
+              el.value = "";
+              el.setAttribute("autocomplete", "new-password");
+              el.setAttribute("name", "hs_tmp_" + Math.random().toString(36).slice(2, 9));
+            }
+          });
+          const sel = doc.getElementById("inpClass");
+          if (sel && sel.tagName === "SELECT") { sel.selectedIndex = 0; sel.value = ""; }
+        } catch (e) {}
+      };
+      frame.src = cacheBustedUrl;
       document.getElementById("viewer").classList.add("open");
       history.pushState({ viewer: true }, "");
     }

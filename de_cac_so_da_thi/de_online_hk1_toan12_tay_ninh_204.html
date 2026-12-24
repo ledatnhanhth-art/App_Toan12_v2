@@ -438,11 +438,11 @@ mjx-container[display="true"] {
     <div class="form-grid">
       <div class="field">
         <label for="stu-name">Họ và tên học sinh</label>
-        <input type="text" id="stu-name" placeholder="Ví dụ: Nguyễn Văn An">
+        <input type="text" id="stu-name" placeholder="Ví dụ: Nguyễn Văn An" autocomplete="new-password" autocorrect="off" spellcheck="false">
       </div>
       <div class="field">
         <label for="stu-class">Lớp / Trường</label>
-        <input type="text" id="stu-class" placeholder="Ví dụ: 12A1">
+        <input type="text" id="stu-class" placeholder="Ví dụ: 12A1" autocomplete="new-password" autocorrect="off" spellcheck="false">
       </div>
     </div>
 
@@ -638,8 +638,8 @@ function initPage() {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (saved && saved.started && saved.exam && !saved.submitted) {
       document.getElementById('btn-resume').classList.remove('hidden');
-      document.getElementById('stu-name').value = saved.studentName || '';
-      document.getElementById('stu-class').value = saved.studentClass || '';
+      document.getElementById('stu-name').value = '';
+      document.getElementById('stu-class').value = '';
     }
   } catch (e) {}
 }
@@ -1263,6 +1263,61 @@ function resetExam() {
 }
 
 initPage();
+
+
+// [PATCH_NO_SAVE_NAME_V2] Luôn để trống ô Họ và tên & Lớp, không lưu localStorage, chặn gợi ý trình duyệt
+(function () {
+  function wipeSavedStudentKeys() {
+    try {
+      localStorage.removeItem("toan12_last_student");
+      for (var i = localStorage.length - 1; i >= 0; i--) {
+        var k = localStorage.key(i);
+        if (k && k.toLowerCase().indexOf("last_student") !== -1) {
+          localStorage.removeItem(k);
+        }
+      }
+    } catch (e) {}
+  }
+  function clearStudentFields() {
+    wipeSavedStudentKeys();
+    var textIds = ["inpName", "stu-name", "stu-class"];
+    for (var i = 0; i < textIds.length; i++) {
+      var el = document.getElementById(textIds[i]);
+      if (el && !el.dataset.userTyped) {
+        el.value = "";
+        el.setAttribute("autocomplete", "new-password");
+        el.setAttribute("autocorrect", "off");
+        el.setAttribute("spellcheck", "false");
+        el.setAttribute("name", "hs_tmp_" + Math.random().toString(36).slice(2, 9));
+        if (!el.dataset.boundClean) {
+          el.dataset.boundClean = "1";
+          el.addEventListener("input", function () { this.dataset.userTyped = "1"; });
+        }
+      }
+    }
+    var sel = document.getElementById("inpClass");
+    if (sel && sel.tagName === "SELECT" && !sel.dataset.userPicked) {
+      sel.selectedIndex = 0;
+      sel.value = "";
+      if (!sel.dataset.boundClean) {
+        sel.dataset.boundClean = "1";
+        sel.addEventListener("change", function () { this.dataset.userPicked = "1"; });
+      }
+    }
+  }
+  clearStudentFields();
+  window.addEventListener("DOMContentLoaded", clearStudentFields);
+  window.addEventListener("pageshow", function () {
+    ["inpName", "stu-name", "stu-class", "inpClass"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) { delete el.dataset.userTyped; delete el.dataset.userPicked; }
+    });
+    clearStudentFields();
+  });
+  setTimeout(clearStudentFields, 60);
+  setTimeout(clearStudentFields, 250);
+})();
+
 </script>
 </body>
 </html>

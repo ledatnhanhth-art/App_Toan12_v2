@@ -390,7 +390,7 @@ window.MathJax = { tex: { inlineMath: [['\\(','\\)'], ['$','$']] }, svg: { fontC
       <div class="form-row">
         <div class="field">
           <label for="inpName">Họ và tên học sinh <span style="color:var(--danger)">*</span></label>
-          <input id="inpName" type="text" placeholder="Ví dụ: Nguyễn Văn An" autocomplete="name">
+          <input id="inpName" type="text" placeholder="Ví dụ: Nguyễn Văn An" autocomplete="new-password" autocorrect="off" spellcheck="false">
         </div>
         <div class="field">
           <label for="inpClass">Lớp <span style="color:var(--danger)">*</span></label>
@@ -615,14 +615,10 @@ function initPage() {
     el.innerHTML = `<strong>Lưu ý giáo viên:</strong> Đề này còn <strong>${miss}</strong> câu/ý chưa có đáp án trong <code>dap_an_tong_hop.json</code>. Vui lòng điền đủ và chạy lại <code>python tao_20_html_trac_nghiem_v3.py --rebuild</code>.`;
     el.classList.remove("hidden");
   }
-  const lastStudent = localStorage.getItem("toan12_last_student");
-  if (lastStudent) {
-    try {
-      const obj = JSON.parse(lastStudent);
-      if (obj.name) document.getElementById("inpName").value = obj.name;
-      if (obj.cls && ALLOWED_CLASSES.includes(obj.cls)) selClass.value = obj.cls;
-    } catch (e) {}
-  }
+  try { localStorage.removeItem("toan12_last_student"); } catch (e) {}
+  const _inpNameInit = document.getElementById("inpName");
+  if (_inpNameInit) _inpNameInit.value = "";
+  if (typeof selClass !== "undefined" && selClass) { selClass.selectedIndex = 0; selClass.value = ""; }
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved) {
     try {
@@ -652,7 +648,7 @@ function startNewAttempt() {
     document.getElementById("inpClass").focus();
     return;
   }
-  localStorage.setItem("toan12_last_student", JSON.stringify({ name, cls }));
+  /* Khong luu ten/lop hoc sinh */
   const attemptNum = (Number(localStorage.getItem(ATTEMPT_COUNT_KEY)) || 0) + 1;
   localStorage.setItem(ATTEMPT_COUNT_KEY, String(attemptNum));
   const shuffleTF = document.getElementById("chkShuffleTF").checked;
@@ -1126,6 +1122,61 @@ window.addEventListener("beforeunload", function (e) {
   }
 });
 initPage();
+
+
+// [PATCH_NO_SAVE_NAME_V2] Luôn để trống ô Họ và tên & Lớp, không lưu localStorage, chặn gợi ý trình duyệt
+(function () {
+  function wipeSavedStudentKeys() {
+    try {
+      localStorage.removeItem("toan12_last_student");
+      for (var i = localStorage.length - 1; i >= 0; i--) {
+        var k = localStorage.key(i);
+        if (k && k.toLowerCase().indexOf("last_student") !== -1) {
+          localStorage.removeItem(k);
+        }
+      }
+    } catch (e) {}
+  }
+  function clearStudentFields() {
+    wipeSavedStudentKeys();
+    var textIds = ["inpName", "stu-name", "stu-class"];
+    for (var i = 0; i < textIds.length; i++) {
+      var el = document.getElementById(textIds[i]);
+      if (el && !el.dataset.userTyped) {
+        el.value = "";
+        el.setAttribute("autocomplete", "new-password");
+        el.setAttribute("autocorrect", "off");
+        el.setAttribute("spellcheck", "false");
+        el.setAttribute("name", "hs_tmp_" + Math.random().toString(36).slice(2, 9));
+        if (!el.dataset.boundClean) {
+          el.dataset.boundClean = "1";
+          el.addEventListener("input", function () { this.dataset.userTyped = "1"; });
+        }
+      }
+    }
+    var sel = document.getElementById("inpClass");
+    if (sel && sel.tagName === "SELECT" && !sel.dataset.userPicked) {
+      sel.selectedIndex = 0;
+      sel.value = "";
+      if (!sel.dataset.boundClean) {
+        sel.dataset.boundClean = "1";
+        sel.addEventListener("change", function () { this.dataset.userPicked = "1"; });
+      }
+    }
+  }
+  clearStudentFields();
+  window.addEventListener("DOMContentLoaded", clearStudentFields);
+  window.addEventListener("pageshow", function () {
+    ["inpName", "stu-name", "stu-class", "inpClass"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) { delete el.dataset.userTyped; delete el.dataset.userPicked; }
+    });
+    clearStudentFields();
+  });
+  setTimeout(clearStudentFields, 60);
+  setTimeout(clearStudentFields, 250);
+})();
+
 </script>
 </body>
 </html>
