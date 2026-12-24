@@ -1,0 +1,1432 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mô Phỏng 3D Cảnh Quan: Hai Flycam &amp; Đĩa Chắn Tín Hiệu – Toán 12</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Three.js & OrbitControls via CDN Import Map -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+    <style>
+        * { box-sizing: border-box; }
+        html, body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0f172a;
+            user-select: none;
+        }
+        #viewport-wrap {
+            position: relative;
+            flex: 1 1 auto;
+            min-width: 0;
+            min-height: 0;
+            overflow: hidden;
+            background: #bae6fd;
+        }
+        #canvas-container {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        /* Optional Labels Layer: hidden while flying and OFF by default */
+        #labels-layer {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 10;
+            overflow: hidden;
+            transition: opacity 0.25s ease;
+        }
+        .math-label {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            font-weight: 800;
+            font-style: italic;
+            font-size: 12px;
+            padding: 2px 7px;
+            border-radius: 6px;
+            background: rgba(15, 23, 42, 0.85);
+            color: #ffffff;
+            border: 1.5px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+            white-space: nowrap;
+            transition: opacity 0.15s ease;
+        }
+        .axis-label {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            font-weight: 800;
+            font-style: italic;
+            font-size: 13.5px;
+            color: #0f172a;
+            text-shadow: 0 0 6px #ffffff, 0 0 3px #ffffff;
+            white-space: nowrap;
+            transition: opacity 0.15s ease;
+        }
+        .dim-label {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            font-weight: 700;
+            font-size: 11px;
+            padding: 2px 6px;
+            border-radius: 5px;
+            background: rgba(255, 255, 255, 0.92);
+            color: #0f172a;
+            border: 1px solid rgba(15, 23, 42, 0.22);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+            white-space: nowrap;
+            transition: opacity 0.15s ease;
+        }
+        /* Custom Time Slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            height: 7px;
+            border-radius: 9999px;
+            background: linear-gradient(90deg, #10b981 0%, #10b981 44.3%, #ef4444 44.5%, #ef4444 77.7%, #10b981 77.9%, #10b981 100%);
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 3px solid #0f172a;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
+            margin-top: -6.5px;
+        }
+        /* Collapsible Right Panel */
+        #controlPanel {
+            width: 335px;
+            flex-shrink: 0;
+            transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, padding 0.25s ease, border-width 0.25s ease;
+        }
+        #controlPanel.is-hidden {
+            width: 0 !important;
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+            border-left-width: 0 !important;
+            opacity: 0;
+            overflow: hidden;
+            pointer-events: none;
+        }
+        @media (max-width: 768px) {
+            #controlPanel {
+                position: absolute;
+                top: 0;
+                right: 0;
+                bottom: 0;
+                z-index: 30;
+                width: min(325px, 90vw);
+                box-shadow: -8px 0 24px rgba(15, 23, 42, 0.25);
+            }
+            #controlPanel.is-hidden {
+                width: min(325px, 90vw) !important;
+                transform: translateX(105%);
+                padding-left: 14px !important;
+                padding-right: 14px !important;
+            }
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col bg-slate-900">
+
+    <!-- 1. SLIM TOP BAR (Ngoài khung 3D, không che mô phỏng) -->
+    <header class="h-12 shrink-0 bg-slate-900 text-white px-3 sm:px-4 border-b border-slate-700/80 flex items-center justify-between gap-2 z-30">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center font-extrabold text-xs shadow shrink-0">3D</div>
+            <div class="min-w-0">
+                <h1 class="text-xs sm:text-sm font-bold leading-tight truncate">Mô Phỏng 3D Cảnh Quan: Hai Flycam &amp; Đĩa Chắn Tín Hiệu (r = 6 m)</h1>
+                <p class="text-[10px] text-slate-400 hidden sm:block leading-tight">Kéo chuột xoay 360° • Cuộn để phóng to/thu nhỏ • Khi bay chỉ hiện đường bay, không che flycam</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+            <button id="btnQuickPlay" class="bg-red-600 hover:bg-red-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+                <span id="quickPlayIcon">▶</span>
+                <span class="hidden md:inline" id="quickPlayText">Phát 5 cảnh</span>
+            </button>
+            <button id="btnTogglePanel" class="bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+                <span id="toggleIcon">☰</span>
+                <span id="toggleText">Hiện bảng điều khiển</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 2. MAIN WORKSPACE -->
+    <div class="flex-1 flex min-h-0 relative overflow-hidden">
+
+        <!-- 3D WebGL Viewport -->
+        <div id="viewport-wrap">
+            <div id="canvas-container"></div>
+
+            <!-- Optional Static Labels Layer (Ẩn hoàn toàn khi đang bay và mặc định TẮT) -->
+            <div id="labels-layer" style="opacity:0;">
+                <div id="lbl-Ox" class="axis-label">x</div>
+                <div id="lbl-Oy" class="axis-label">y</div>
+                <div id="lbl-Oz" class="axis-label">z</div>
+                <div id="lbl-O" class="axis-label" style="font-size:13px;">O</div>
+                <div id="lbl-A" class="math-label" style="background:#1d4ed8;">A</div>
+                <div id="lbl-B" class="math-label" style="background:#047857;">B</div>
+                <div id="lbl-I1" class="dim-label" style="color:#b91c1c; border-color:#fca5a5;">I₁(6; 0; 0) • 8s</div>
+                <div id="lbl-I2" class="dim-label" style="color:#b91c1c; border-color:#fca5a5;">I₂(0; 6; 0) • 14s</div>
+                <div id="lbl-r" class="dim-label" style="color:#991b1b; border-color:#fca5a5;">r = 6 m</div>
+            </div>
+        </div>
+
+        <!-- Collapsible Right Control Panel (Mặc định ẨN lần đầu mở trang) -->
+        <aside id="controlPanel" class="is-hidden h-full overflow-y-auto bg-white border-l border-slate-200 p-3.5 flex flex-col gap-3">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                <span class="text-xs font-extrabold text-slate-800 uppercase tracking-wide">Bảng điều khiển 3D</span>
+                <button id="btnClosePanel" class="text-slate-400 hover:text-slate-700 text-xs font-bold px-2 py-0.5 rounded-md hover:bg-slate-100 transition">✕ Ẩn</button>
+            </div>
+
+            <!-- Camera Presets -->
+            <div>
+                <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Góc nhìn Camera</div>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button id="cam3D" class="py-1.5 px-2 rounded-lg bg-slate-900 text-white text-[11px] font-semibold shadow-sm hover:bg-slate-800 transition">
+                        Toàn cảnh 3D
+                    </button>
+                    <button id="camTop" class="py-1.5 px-2 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold border border-slate-200 hover:bg-slate-200 transition">
+                        Chiếu (Oxy)
+                    </button>
+                    <button id="camSide" class="py-1.5 px-2 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold border border-slate-200 hover:bg-slate-200 transition">
+                        Mặt cắt z
+                    </button>
+                </div>
+            </div>
+
+            <!-- Storyboard Playback Controls -->
+            <div class="grid grid-cols-2 gap-1.5">
+                <button id="btnPlay" class="col-span-2 py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-2 transition">
+                    <span id="playIcon">▶</span>
+                    <span id="playText">Phát kịch bản 5 cảnh</span>
+                </button>
+                <button id="btnReset" class="py-1.5 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] border border-slate-200 transition">
+                    ↺ Về t = 0 s
+                </button>
+                <button id="btnSpeed" class="py-1.5 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] border border-slate-200 transition">
+                    Tốc độ: 1×
+                </button>
+            </div>
+
+            <!-- Quick Key Time Presets -->
+            <div>
+                <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Mốc thời gian đặc biệt</div>
+                <div class="grid grid-cols-4 gap-1">
+                    <button data-t="0" class="preset-btn py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold border border-slate-200 transition">t = 0s</button>
+                    <button data-t="8" class="preset-btn py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold border border-red-200 transition">t = 8s</button>
+                    <button data-t="11" class="preset-btn py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-bold border border-amber-200 transition">t = 11s</button>
+                    <button data-t="14" class="preset-btn py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold border border-red-200 transition">t = 14s</button>
+                </div>
+            </div>
+
+            <!-- Interactive Time Slider -->
+            <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200">
+                <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+                    <span class="text-slate-700">Thời gian <span class="italic font-bold text-slate-900">t</span></span>
+                    <span id="valSlider" class="px-2 py-0.5 rounded-md bg-slate-900 text-white font-mono text-[11px]">0,00 s</span>
+                </div>
+                <input id="tSlider" type="range" min="0" max="18" step="0.05" value="0" class="w-full">
+                <div class="flex justify-between text-[10px] text-slate-500 font-medium mt-1">
+                    <span>0 s</span>
+                    <span class="text-red-600 font-bold">8 s → 14 s (Mất)</span>
+                    <span>18 s</span>
+                </div>
+            </div>
+
+            <!-- Live Status Banner -->
+            <div id="statusPill" class="text-center text-xs font-extrabold py-2 px-2.5 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-300">
+                ✓ CÓ TÍN HIỆU (OI &gt; 6 m)
+            </div>
+
+            <!-- Live Coordinates (hiển thị gọn trong bảng, KHÔNG đè lên flycam) -->
+            <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200 text-xs flex flex-col gap-1.5">
+                <div class="flex justify-between items-center">
+                    <span class="font-bold text-blue-700">Flycam 1: M(t)</span>
+                    <span id="coordM" class="font-mono font-semibold text-slate-800">(2; −16; −3)</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="font-bold text-emerald-700">Flycam 2: N(t)</span>
+                    <span id="coordN" class="font-mono font-semibold text-slate-800">(26; 0; 3)</span>
+                </div>
+                <div class="flex justify-between items-center border-t border-slate-200 pt-1.5">
+                    <span class="font-bold text-red-700">Giao điểm I(t)</span>
+                    <span id="coordI" class="font-mono font-bold text-red-700">(14; −8; 0)</span>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5 mt-1">
+                    <div class="bg-white rounded-lg p-1.5 border border-slate-200 text-center">
+                        <div class="text-[9px] font-bold text-slate-500 uppercase">Khoảng cách OI</div>
+                        <div id="valOI" class="text-sm font-extrabold text-emerald-700">16,12 m</div>
+                    </div>
+                    <div class="bg-white rounded-lg p-1.5 border border-slate-200 text-center">
+                        <div class="text-[9px] font-bold text-slate-500 uppercase">TG mất tín hiệu</div>
+                        <div id="valLost" class="text-sm font-extrabold text-slate-800">0,00 / 6,00 s</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Visual Layer Toggles -->
+            <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200 flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] font-semibold text-slate-700">
+                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input id="chkAxes" type="checkbox" checked class="accent-slate-800">
+                    <span>Hệ trục Oxyz</span>
+                </label>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input id="chkProj" type="checkbox" checked class="accent-blue-600">
+                    <span>Đường gióng (Oxy)</span>
+                </label>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input id="chkLabels" type="checkbox" class="accent-emerald-600">
+                    <span>Nhãn điểm tĩnh (ẩn khi bay)</span>
+                </label>
+            </div>
+
+            <!-- Mini 2D Graph OI(t) -->
+            <div class="flex flex-col gap-1">
+                <span class="text-[10px] font-bold text-slate-600 uppercase">Đồ thị OI(t) &amp; Ngưỡng đĩa chắn r = 6 m</span>
+                <div class="w-full h-[115px] bg-slate-50 rounded-xl border border-slate-200 overflow-hidden">
+                    <canvas id="graphCanvas" class="w-full h-full block"></canvas>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- 3. SLIM BOTTOM SUBTITLE BAR -->
+    <footer class="shrink-0 bg-slate-900 text-white px-3 sm:px-4 py-2 border-t border-slate-700/80 z-30">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <span id="sceneBadge" class="shrink-0 px-2 py-0.5 rounded-md bg-blue-500/20 text-blue-300 border border-blue-400/30 text-[10px] font-bold uppercase tracking-wide">
+                Sẵn sàng
+            </span>
+            <p id="subtitleText" class="flex-1 text-xs sm:text-[13px] text-slate-100 font-medium truncate sm:whitespace-normal leading-snug m-0">
+                Nhấn "Phát 5 cảnh" để xem hai flycam bay trong bãi thử nghiệm (không che khuất bởi chữ) hoặc mở "Hiện bảng điều khiển" để tự kéo thời gian.
+            </p>
+            <span id="sceneStep" class="shrink-0 text-[11px] font-mono text-slate-400">t = 0,00 s</span>
+        </div>
+        <div class="w-full h-1 bg-slate-700 rounded-full overflow-hidden mt-1.5">
+            <div id="progressBar" class="h-full bg-gradient-to-r from-emerald-400 via-red-500 to-emerald-400 w-0"></div>
+        </div>
+    </footer>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // =========================================================
+        // 1. EXACT MATHEMATICAL MODEL (Right-Handed Oxyz -> Three.js)
+        // =========================================================
+        // Math (x, y, z) -> Three.js (X = y, Y = z, Z = x)
+        const to3D = (x, y, z) => new THREE.Vector3(y, z, x);
+
+        const T_MAX = 18.0;
+        const DISC_R = 6.0;
+        const T_ENTER = 8.0;
+        const T_EXIT = 14.0;
+        const GROUND_Z = -8.2; // Ground plane sits safely 5.2 m below Flycam 1 (z = -3)
+
+        const getM = (t) => ({ x: 2, y: -16 + 2 * t, z: -3 });
+        const getN = (t) => ({ x: 26 - 2 * t, y: 0, z: 3 });
+        const getI = (t) => ({ x: 14 - t, y: t - 8, z: 0 });
+        const getOI = (t) => Math.hypot(14 - t, t - 8);
+        const fmt = (v, d = 2) => {
+            const s = (Math.abs(v) < 1e-9 ? 0 : v).toFixed(d).replace('.', ',');
+            return s.replace('-', '−');
+        };
+
+        // =========================================================
+        // 2. THREE.JS SCENE, SKY, LIGHTING & CAMERA
+        // =========================================================
+        const viewportWrap = document.getElementById('viewport-wrap');
+        const container = document.getElementById('canvas-container');
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xbfe4ff);
+        scene.fog = new THREE.FogExp2(0xcde9ff, 0.0042);
+
+        const initW = Math.max(1, viewportWrap.clientWidth);
+        const initH = Math.max(1, viewportWrap.clientHeight);
+        const camera = new THREE.PerspectiveCamera(44, initW / initH, 0.2, 450);
+        camera.position.set(24, 19, 40);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(initW, initH);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.08;
+        container.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.maxPolarAngle = Math.PI / 2 - 0.03; // Never dip below ground level
+        controls.minDistance = 12;
+        controls.maxDistance = 125;
+        controls.target.set(0, -1.5, 6);
+
+        // Warm outdoor daylight
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x65a30d, 0.78);
+        hemiLight.position.set(0, 60, 0);
+        scene.add(hemiLight);
+
+        const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.38);
+        sunLight.position.set(38, 56, 34);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 2048;
+        sunLight.shadow.mapSize.height = 2048;
+        sunLight.shadow.camera.near = 5;
+        sunLight.shadow.camera.far = 165;
+        const sd = 48;
+        sunLight.shadow.camera.left = -sd;
+        sunLight.shadow.camera.right = sd;
+        sunLight.shadow.camera.top = sd;
+        sunLight.shadow.camera.bottom = -sd;
+        sunLight.shadow.bias = -0.0005;
+        scene.add(sunLight);
+
+        // =========================================================
+        // 3. SCENIC OUTDOOR DRONE TESTING PARK ENVIRONMENT (z = -8.2 m)
+        // =========================================================
+        const envGroup = new THREE.Group();
+        scene.add(envGroup);
+
+        // Main green meadow
+        const meadow = new THREE.Mesh(
+            new THREE.PlaneGeometry(360, 360),
+            new THREE.MeshStandardMaterial({ color: 0x74c67a, roughness: 0.96 })
+        );
+        meadow.rotation.x = -Math.PI / 2;
+        meadow.position.y = GROUND_Z;
+        meadow.receiveShadow = true;
+        envGroup.add(meadow);
+
+        // Paved concrete drone test plaza around origin (Math x in [-14, 30], y in [-22, 22])
+        const plaza = new THREE.Mesh(
+            new THREE.BoxGeometry(44, 0.25, 44),
+            new THREE.MeshStandardMaterial({ color: 0xdbe2ea, roughness: 0.88 })
+        );
+        plaza.position.set(0, GROUND_Z + 0.08, 8);
+        plaza.receiveShadow = true;
+        envGroup.add(plaza);
+
+        // Outer asphalt access road running along the far edge
+        const road = new THREE.Mesh(
+            new THREE.PlaneGeometry(320, 10),
+            new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 })
+        );
+        road.rotation.x = -Math.PI / 2;
+        road.position.set(0, GROUND_Z + 0.04, -22);
+        road.receiveShadow = true;
+        envGroup.add(road);
+
+        // Road dashed lines
+        const roadDashMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+        for (let i = -100; i <= 100; i += 8) {
+            const dash = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.28), roadDashMat);
+            dash.rotation.x = -Math.PI / 2;
+            dash.position.set(i, GROUND_Z + 0.06, -22);
+            envGroup.add(dash);
+        }
+
+        // Ground helipad / launch zones under A(2, -16) and B(26, 0)
+        function addLaunchPad(mx, my, ringColor) {
+            const pg = new THREE.Group();
+            const base = new THREE.Mesh(
+                new THREE.CylinderGeometry(2.1, 2.25, 0.12, 32),
+                new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.8 })
+            );
+            base.receiveShadow = true;
+            pg.add(base);
+
+            const ring = new THREE.Mesh(
+                new THREE.RingGeometry(1.45, 1.8, 32),
+                new THREE.MeshBasicMaterial({ color: ringColor, side: THREE.DoubleSide })
+            );
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.07;
+            pg.add(ring);
+
+            const pos = to3D(mx, my, GROUND_Z + 0.22);
+            pg.position.copy(pos);
+            envGroup.add(pg);
+        }
+        addLaunchPad(2, -16, 0x3b82f6);  // Under Flycam 1 start A
+        addLaunchPad(26, 0, 0x10b981);   // Under Flycam 2 start B
+
+        // Slender Central Radar Pedestal supporting the blocking disc at O(0,0,0)
+        const pillarH = Math.abs(GROUND_Z) - 0.1;
+        const pillarMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.35 });
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, pillarH, 20), pillarMat);
+        pillar.position.set(0, GROUND_Z + pillarH / 2, 0);
+        pillar.castShadow = true;
+        pillar.receiveShadow = true;
+        envGroup.add(pillar);
+
+        const pedestalBase = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.5, 1.9, 0.65, 24),
+            new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.7 })
+        );
+        pedestalBase.position.set(0, GROUND_Z + 0.45, 0);
+        pedestalBase.castShadow = true;
+        pedestalBase.receiveShadow = true;
+        envGroup.add(pedestalBase);
+
+        // Safety perimeter bollards around the plaza
+        const coneGeo = new THREE.ConeGeometry(0.24, 0.72, 10);
+        const coneMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.5 });
+        const plazaCorners = [
+            [-13, -21], [29, -21], [29, 21], [-13, 21],
+            [8, -21], [8, 21], [-13, 0], [29, 10], [29, -10]
+        ];
+        plazaCorners.forEach(([mx, my]) => {
+            const cone = new THREE.Mesh(coneGeo, coneMat);
+            cone.position.copy(to3D(mx, my, GROUND_Z + 0.56));
+            cone.castShadow = true;
+            envGroup.add(cone);
+        });
+
+        // Distant Rolling Hills around horizon
+        const hillMat1 = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.95 });
+        const hillMat2 = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.95 });
+        [
+            [-68, -55, 28, 12, hillMat1],
+            [-75, 10,  34, 15, hillMat2],
+            [-65, 65,  30, 13, hillMat1],
+            [15, -75,  32, 14, hillMat2],
+            [20, 75,   30, 12, hillMat1],
+            [85, -40,  36, 15, hillMat2],
+            [82, 35,   32, 13, hillMat1]
+        ].forEach(([hx, hz, rad, ht, mat]) => {
+            const hill = new THREE.Mesh(new THREE.ConeGeometry(rad, ht, 7), mat);
+            hill.position.set(hz, GROUND_Z + ht / 2 - 1, hx);
+            envGroup.add(hill);
+        });
+
+        // Modern Low-Rise Campus / Research Station Buildings in the background (clear of flight zone)
+        function addBuilding(mx, my, w, d, h, wallColor) {
+            const bg = new THREE.Group();
+            const body = new THREE.Mesh(
+                new THREE.BoxGeometry(w, h, d),
+                new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.75 })
+            );
+            body.position.y = h / 2;
+            body.castShadow = true;
+            body.receiveShadow = true;
+            bg.add(body);
+
+            // Roof trim
+            const roof = new THREE.Mesh(
+                new THREE.BoxGeometry(w + 0.4, 0.4, d + 0.4),
+                new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 })
+            );
+            roof.position.y = h + 0.2;
+            bg.add(roof);
+
+            // Simple reflective window strips
+            const winMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.2, metalness: 0.5 });
+            for (let wy = 2.4; wy < h - 1.2; wy += 2.8) {
+                const strip = new THREE.Mesh(new THREE.BoxGeometry(w * 0.82, 1.1, d + 0.08), winMat);
+                strip.position.y = wy;
+                bg.add(strip);
+            }
+
+            bg.position.copy(to3D(mx, my, GROUND_Z));
+            envGroup.add(bg);
+        }
+        addBuilding(-34, -26, 12, 8, 11, 0xe2e8f0);
+        addBuilding(-36, -8,  10, 9, 15, 0xf1f5f9);
+        addBuilding(-34, 14,  13, 8, 10, 0xe2e8f0);
+        addBuilding(-16, -36, 9, 10, 9,  0xf8fafc);
+        addBuilding(6,   -38, 10, 8, 12, 0xe2e8f0);
+
+        // Stylized 3D Park Trees (placed outside flight corridors)
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+        const leafMat1 = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.85 });
+        const leafMat2 = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 });
+
+        function addTree(mx, my, scale = 1.0, dark = false) {
+            const tg = new THREE.Group();
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * scale, 0.35 * scale, 2.8 * scale, 7), trunkMat);
+            trunk.position.y = 1.4 * scale;
+            trunk.castShadow = true;
+            tg.add(trunk);
+
+            const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.0 * scale, 1), dark ? leafMat2 : leafMat1);
+            crown.position.y = 3.7 * scale;
+            crown.castShadow = true;
+            tg.add(crown);
+
+            tg.position.copy(to3D(mx, my, GROUND_Z));
+            envGroup.add(tg);
+        }
+        [
+            [-18, -16, 1.1, false], [-18, -2, 0.95, true], [-18, 12, 1.15, false], [-18, 25, 1.0, true],
+            [-6,  -26, 1.05, true], [8,  -26, 0.9, false], [22, -26, 1.1, true],   [34, -18, 1.0, false],
+            [-6,   27, 1.1, false], [10,  27, 1.0, true],  [24,  26, 1.15, false], [35,  14, 0.95, true],
+            [36,  -4,  1.05, false]
+        ].forEach(([mx, my, sc, dk]) => addTree(mx, my, sc, dk));
+
+        // Fluffy 3D Clouds floating gently in the sky
+        const clouds = [];
+        const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
+        function addCloud(cx, cy, cz, sc = 1.0) {
+            const cg = new THREE.Group();
+            [[0, 0, 0, 2.2], [-2.0, -0.3, 0.4, 1.6], [2.1, -0.2, -0.3, 1.7], [0.7, 0.7, 0.2, 1.5]].forEach(([px, py, pz, r]) => {
+                const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r * sc, 1), cloudMat);
+                puff.position.set(px * sc, py * sc, pz * sc);
+                cg.add(puff);
+            });
+            cg.position.set(cx, cy, cz);
+            envGroup.add(cg);
+            clouds.push(cg);
+        }
+        addCloud(-35, 24, -38, 1.4);
+        addCloud(10,  28, -46, 1.7);
+        addCloud(48,  23, -30, 1.3);
+        addCloud(-48, 26, 12,  1.5);
+        addCloud(45,  29, 25,  1.6);
+
+        // =========================================================
+        // 4. Oxyz REFERENCE AXES, TRANSPARENT (Oxy) & BLOCKING DISC
+        // =========================================================
+        const axesGroup = new THREE.Group();
+        scene.add(axesGroup);
+
+        // Subtle floating glass-like (Oxy) reference grid around disc
+        const oxyGridPts = [];
+        for (let x = -10; x <= 28; x += 2) oxyGridPts.push(to3D(x, -18, 0), to3D(x, 18, 0));
+        for (let y = -18; y <= 18; y += 2) oxyGridPts.push(to3D(-10, y, 0), to3D(28, y, 0));
+        const oxyGrid = new THREE.LineSegments(
+            new THREE.BufferGeometry().setFromPoints(oxyGridPts),
+            new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.16 })
+        );
+        axesGroup.add(oxyGrid);
+
+        function addAxis(pStart, pEnd, color, targetGrp = axesGroup) {
+            const grp = new THREE.Group();
+            const dir = new THREE.Vector3().subVectors(pEnd, pStart);
+            const len = dir.length();
+            const unit = dir.clone().normalize();
+
+            const shaftLen = len - 0.85;
+            const shaft = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.055, 0.055, shaftLen, 10),
+                new THREE.MeshBasicMaterial({ color })
+            );
+            shaft.position.copy(pStart).addScaledVector(unit, shaftLen / 2);
+            shaft.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), unit);
+            grp.add(shaft);
+
+            const head = new THREE.Mesh(
+                new THREE.ConeGeometry(0.22, 0.85, 12),
+                new THREE.MeshBasicMaterial({ color })
+            );
+            head.position.copy(pStart).addScaledVector(unit, shaftLen + 0.425);
+            head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), unit);
+            grp.add(head);
+
+            targetGrp.add(grp);
+        }
+
+        addAxis(to3D(-10, 0, 0), to3D(29, 0, 0), 0x1e293b);  // Ox
+        addAxis(to3D(0, -18, 0), to3D(0, 19, 0), 0x1e293b);  // Oy
+        addAxis(to3D(0, 0, -5.5), to3D(0, 0, 9.5), 0x1e293b); // Oz
+
+        // Signal-Blocking Circular Disc at O(0,0,0), radius r = 6 m
+        const discGroup = new THREE.Group();
+        scene.add(discGroup);
+
+        const discMat = new THREE.MeshStandardMaterial({
+            color: 0xf87171,
+            emissive: 0x991b1b,
+            emissiveIntensity: 0.14,
+            transparent: true,
+            opacity: 0.68,
+            roughness: 0.32,
+            metalness: 0.3,
+            side: THREE.DoubleSide
+        });
+        const discMesh = new THREE.Mesh(new THREE.CylinderGeometry(DISC_R, DISC_R, 0.18, 64), discMat);
+        discMesh.castShadow = true;
+        discMesh.receiveShadow = true;
+        discGroup.add(discMesh);
+
+        const discRim = new THREE.Mesh(
+            new THREE.TorusGeometry(DISC_R, 0.13, 14, 72),
+            new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0xdc2626, emissiveIntensity: 0.45, roughness: 0.25, metalness: 0.6 })
+        );
+        discRim.rotation.x = Math.PI / 2;
+        discGroup.add(discRim);
+
+        // Subtle radar rings on disc surface
+        [2, 4].forEach((rr) => {
+            const ring = new THREE.Mesh(
+                new THREE.RingGeometry(rr - 0.035, rr + 0.035, 48),
+                new THREE.MeshBasicMaterial({ color: 0x7f1d1d, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+            );
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.10;
+            discGroup.add(ring);
+        });
+
+        // Radius indicator r = 6
+        const radAngle = Math.PI * 1.25;
+        const radLine = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([
+                to3D(0, 0, 0.11),
+                to3D(DISC_R * Math.cos(radAngle), DISC_R * Math.sin(radAngle), 0.11)
+            ]),
+            new THREE.LineDashedMaterial({ color: 0x7f1d1d, dashSize: 0.45, gapSize: 0.3 })
+        );
+        radLine.computeLineDistances();
+        discGroup.add(radLine);
+
+        // =========================================================
+        // 5. FLIGHT PATHS (ĐƯỜNG BAY), DYNAMIC TRAILS & CHORD I1I2
+        // =========================================================
+        function createTube(p1, p2, radius, color, opacity = 0.9, emissiveInt = 0.2) {
+            const dir = new THREE.Vector3().subVectors(p2, p1);
+            const len = Math.max(0.001, dir.length());
+            const mesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(radius, radius, len, 10),
+                new THREE.MeshStandardMaterial({
+                    color,
+                    emissive: color,
+                    emissiveIntensity: emissiveInt,
+                    transparent: opacity < 1,
+                    opacity,
+                    roughness: 0.35
+                })
+            );
+            mesh.position.copy(p1).addScaledVector(dir.clone().normalize(), len / 2);
+            mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+            return mesh;
+        }
+
+        function createDashedSeg(p1, p2, color) {
+            const line = new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints([p1, p2]),
+                new THREE.LineDashedMaterial({ color, dashSize: 0.65, gapSize: 0.4 })
+            );
+            line.computeLineDistances();
+            return line;
+        }
+
+        // Full faint dashed guide flight paths (so students immediately see both flight corridors)
+        scene.add(createDashedSeg(to3D(2, -16, -3), to3D(2, 20, -3), 0x3b82f6));
+        scene.add(createDashedSeg(to3D(26, 0, 3), to3D(-10, 0, 3), 0x10b981));
+
+        // Dynamic glowing trails drawn behind each flycam from start (A/B) to current position (M/N)
+        const trail1 = createTube(to3D(2, -16, -3), to3D(2, -15.9, -3), 0.08, 0x2563eb, 0.92, 0.5);
+        const trail2 = createTube(to3D(26, 0, 3), to3D(25.9, 0, 3), 0.08, 0x059669, 0.92, 0.5);
+        scene.add(trail1, trail2);
+
+        function updateTube(mesh, p1, p2) {
+            const dir = new THREE.Vector3().subVectors(p2, p1);
+            const len = dir.length();
+            if (len < 0.05) {
+                mesh.visible = false;
+                return;
+            }
+            mesh.visible = true;
+            mesh.scale.set(1, len / 0.1, 1); // original length was 0.1
+            mesh.position.copy(p1).addScaledVector(dir.clone().normalize(), len / 2);
+            mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+        }
+
+        // Locus of I(t) on (Oxy)
+        scene.add(createDashedSeg(to3D(14, -8, 0.11), to3D(6, 0, 0.11), 0x475569));
+        scene.add(createDashedSeg(to3D(0, 6, 0.11), to3D(-4, 10, 0.11), 0x475569));
+
+        // Glowing red blocked chord I1(6,0,0) -> I2(0,6,0) on top of the disc
+        const blockedChord = createTube(to3D(6, 0, 0.12), to3D(0, 6, 0.12), 0.13, 0xdc2626, 1.0, 0.65);
+        scene.add(blockedChord);
+
+        // Start points A, B and rim contact points I1, I2
+        function makeMarker(pos, r, color) {
+            const m = new THREE.Mesh(
+                new THREE.SphereGeometry(r, 18, 18),
+                new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45 })
+            );
+            m.position.copy(pos);
+            scene.add(m);
+            return m;
+        }
+        makeMarker(to3D(2, -16, -3), 0.25, 0x1d4ed8);
+        makeMarker(to3D(26, 0, 3), 0.25, 0x047857);
+        const ptI1 = makeMarker(to3D(6, 0, 0.13), 0.30, 0xdc2626);
+        const ptI2 = makeMarker(to3D(0, 6, 0.13), 0.30, 0xdc2626);
+
+        // Projections group onto (Oxy)
+        const projGroup = new THREE.Group();
+        scene.add(projGroup);
+
+        function makeDynDashed(color) {
+            const line = new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]),
+                new THREE.LineDashedMaterial({ color, dashSize: 0.45, gapSize: 0.3 })
+            );
+            line.computeLineDistances();
+            projGroup.add(line);
+            return line;
+        }
+        function updateLine(line, p1, p2) {
+            line.geometry.setFromPoints([p1, p2]);
+            line.computeLineDistances();
+        }
+
+        const dropM = makeDynDashed(0x2563eb);
+        const dropN = makeDynDashed(0x059669);
+        const lineOI = makeDynDashed(0xdc2626);
+
+        // =========================================================
+        // 6. DETAILED 3D FLYCAMS (QUADCOPTERS) & SIGNAL BEAM
+        // =========================================================
+        function buildFlycam(bodyColor) {
+            const grp = new THREE.Group();
+            const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.28, metalness: 0.38 });
+            const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.55 });
+            const rotorDiscMat = new THREE.MeshStandardMaterial({
+                color: 0xe2e8f0,
+                transparent: true,
+                opacity: 0.38,
+                side: THREE.DoubleSide
+            });
+
+            const fuselage = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.38, 1.4), bodyMat);
+            fuselage.castShadow = true;
+            grp.add(fuselage);
+
+            const dome = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), bodyMat);
+            dome.position.y = 0.15;
+            grp.add(dome);
+
+            const gimbal = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), darkMat);
+            gimbal.position.set(0, -0.28, 0.25);
+            grp.add(gimbal);
+
+            const ledMat = new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x10b981, emissiveIntensity: 1.8 });
+            const led = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), ledMat);
+            led.position.set(0, 0.35, 0.36);
+            grp.add(led);
+
+            const rotors = [];
+            [
+                [-1.0, 1.0], [1.0, 1.0],
+                [-1.0, -1.0], [1.0, -1.0]
+            ].forEach(([ax, az]) => {
+                const arm = createTube(new THREE.Vector3(0, 0, 0), new THREE.Vector3(ax, 0.14, az), 0.068, 0x334155, 1.0, 0.05);
+                grp.add(arm);
+
+                const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.24, 12), darkMat);
+                motor.position.set(ax, 0.2, az);
+                grp.add(motor);
+
+                const rWrap = new THREE.Group();
+                rWrap.position.set(ax, 0.35, az);
+                const rDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.02, 20), rotorDiscMat);
+                rWrap.add(rDisc);
+                const blade = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.025, 0.09), darkMat);
+                rWrap.add(blade);
+                grp.add(rWrap);
+                rotors.push(rWrap);
+            });
+
+            scene.add(grp);
+            return { grp, rotors, ledMat };
+        }
+
+        const flycam1 = buildFlycam(0x2563eb); // Blue (flies along +y => Three.js +X)
+        flycam1.grp.rotation.y = Math.PI / 2;
+        const flycam2 = buildFlycam(0x059669); // Emerald (flies along -x => Three.js -Z)
+        flycam2.grp.rotation.y = Math.PI;
+
+        // Signal Beam (Solid green cylinder + pulse beads when connected; Dashed red when blocked)
+        const beamSolid = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.085, 0.085, 1, 12),
+            new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x10b981, emissiveIntensity: 0.75, transparent: true, opacity: 0.88 })
+        );
+        scene.add(beamSolid);
+
+        const pulseBeads = [];
+        for (let i = 0; i < 4; i++) {
+            const bead = new THREE.Mesh(
+                new THREE.SphereGeometry(0.22, 12, 12),
+                new THREE.MeshBasicMaterial({ color: 0x34d399 })
+            );
+            scene.add(bead);
+            pulseBeads.push(bead);
+        }
+
+        const beamBlocked = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]),
+            new THREE.LineDashedMaterial({ color: 0xdc2626, dashSize: 0.65, gapSize: 0.42 })
+        );
+        scene.add(beamBlocked);
+
+        // Moving intersection point I(t) & expanding warning ripple
+        const ptI = new THREE.Mesh(
+            new THREE.SphereGeometry(0.32, 20, 20),
+            new THREE.MeshStandardMaterial({ color: 0x059669, emissive: 0x059669, emissiveIntensity: 0.8 })
+        );
+        scene.add(ptI);
+
+        const rippleMat = new THREE.MeshBasicMaterial({ color: 0xdc2626, transparent: true, opacity: 0.75, side: THREE.DoubleSide });
+        const rippleRing = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.7, 32), rippleMat);
+        rippleRing.rotation.x = -Math.PI / 2;
+        scene.add(rippleRing);
+
+        // =========================================================
+        // 7. STATE, 5-SCENE STORYBOARD (28s) & UI CONTROLS
+        // =========================================================
+        const state = {
+            t: 0.0,
+            isPlaying: false,
+            storyMode: false,
+            storyTime: 0,
+            storyDuration: 28.0,
+            speed: 1.0,
+            panelVisible: false,
+            showLabels: false, // OFF by default and ALWAYS hidden during flight!
+            showProj: true,
+            showAxes: true,
+            camLerp: null,
+            lastGraphT: null,
+            lastCamScene: -1
+        };
+
+        const easeInOut = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
+
+        const controlPanel = document.getElementById('controlPanel');
+        const btnTogglePanel = document.getElementById('btnTogglePanel');
+        const btnClosePanel = document.getElementById('btnClosePanel');
+        const toggleIcon = document.getElementById('toggleIcon');
+        const toggleText = document.getElementById('toggleText');
+        const labelsLayer = document.getElementById('labels-layer');
+
+        const btnQuickPlay = document.getElementById('btnQuickPlay');
+        const quickPlayIcon = document.getElementById('quickPlayIcon');
+        const quickPlayText = document.getElementById('quickPlayText');
+        const btnPlay = document.getElementById('btnPlay');
+        const playIcon = document.getElementById('playIcon');
+        const playText = document.getElementById('playText');
+        const btnReset = document.getElementById('btnReset');
+        const btnSpeed = document.getElementById('btnSpeed');
+
+        const tSlider = document.getElementById('tSlider');
+        const valSlider = document.getElementById('valSlider');
+        const statusPill = document.getElementById('statusPill');
+        const coordM = document.getElementById('coordM');
+        const coordN = document.getElementById('coordN');
+        const coordI = document.getElementById('coordI');
+        const valOI = document.getElementById('valOI');
+        const valLost = document.getElementById('valLost');
+        const sceneBadge = document.getElementById('sceneBadge');
+        const subtitleText = document.getElementById('subtitleText');
+        const sceneStep = document.getElementById('sceneStep');
+        const progressBar = document.getElementById('progressBar');
+
+        const lbls = {
+            Ox: document.getElementById('lbl-Ox'),
+            Oy: document.getElementById('lbl-Oy'),
+            Oz: document.getElementById('lbl-Oz'),
+            O:  document.getElementById('lbl-O'),
+            A:  document.getElementById('lbl-A'),
+            B:  document.getElementById('lbl-B'),
+            I1: document.getElementById('lbl-I1'),
+            I2: document.getElementById('lbl-I2'),
+            r:  document.getElementById('lbl-r')
+        };
+
+        function setPanelVisible(show) {
+            state.panelVisible = show;
+            if (show) {
+                controlPanel.classList.remove('is-hidden');
+                toggleIcon.textContent = '✕';
+                toggleText.textContent = 'Ẩn bảng điều khiển';
+                setTimeout(() => { state.lastGraphT = null; drawGraph(); }, 280);
+            } else {
+                controlPanel.classList.add('is-hidden');
+                toggleIcon.textContent = '☰';
+                toggleText.textContent = 'Hiện bảng điều khiển';
+            }
+        }
+
+        btnTogglePanel.addEventListener('click', () => setPanelVisible(!state.panelVisible));
+        btnClosePanel.addEventListener('click', () => setPanelVisible(false));
+
+        function moveCameraTo(pos, target, activeBtnId) {
+            state.camLerp = {
+                startPos: camera.position.clone(),
+                endPos: new THREE.Vector3(...pos),
+                startTgt: controls.target.clone(),
+                endTgt: new THREE.Vector3(...target),
+                progress: 0
+            };
+            if (activeBtnId) {
+                ['cam3D', 'camTop', 'camSide'].forEach((id) => {
+                    const b = document.getElementById(id);
+                    b.className = id === activeBtnId
+                        ? 'py-1.5 px-2 rounded-lg bg-slate-900 text-white text-[11px] font-semibold shadow-sm hover:bg-slate-800 transition'
+                        : 'py-1.5 px-2 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold border border-slate-200 hover:bg-slate-200 transition';
+                });
+            }
+        }
+
+        document.getElementById('cam3D').addEventListener('click', () => moveCameraTo([24, 19, 40], [0, -1.5, 6], 'cam3D'));
+        document.getElementById('camTop').addEventListener('click', () => moveCameraTo([0, 56, 9.5], [0, 0, 9], 'camTop'));
+        document.getElementById('camSide').addEventListener('click', () => moveCameraTo([35, 3.5, 32], [0, -1, 6], 'camSide'));
+
+        function updatePlayUI() {
+            if (state.isPlaying) {
+                playIcon.textContent = '❚❚';
+                playText.textContent = 'Tạm dừng kịch bản';
+                btnPlay.classList.replace('bg-red-600', 'bg-slate-800');
+                btnPlay.classList.replace('hover:bg-red-700', 'hover:bg-slate-900');
+                quickPlayIcon.textContent = '❚❚';
+                quickPlayText.textContent = 'Tạm dừng';
+                btnQuickPlay.classList.replace('bg-red-600', 'bg-amber-600');
+                btnQuickPlay.classList.replace('hover:bg-red-700', 'hover:bg-amber-700');
+            } else {
+                const pausedMid = state.storyMode && state.storyTime > 0 && state.storyTime < state.storyDuration;
+                playIcon.textContent = '▶';
+                playText.textContent = pausedMid ? 'Tiếp tục kịch bản' : 'Phát kịch bản 5 cảnh';
+                btnPlay.classList.replace('bg-slate-800', 'bg-red-600');
+                btnPlay.classList.replace('hover:bg-slate-900', 'hover:bg-red-700');
+                quickPlayIcon.textContent = '▶';
+                quickPlayText.textContent = pausedMid ? 'Tiếp tục' : 'Phát 5 cảnh';
+                btnQuickPlay.classList.replace('bg-amber-600', 'bg-red-600');
+                btnQuickPlay.classList.replace('hover:bg-amber-700', 'hover:bg-red-700');
+            }
+        }
+
+        function togglePlay() {
+            if (state.isPlaying) {
+                state.isPlaying = false;
+            } else {
+                if (!state.storyMode || state.storyTime >= state.storyDuration) {
+                    state.storyTime = 0;
+                    state.lastCamScene = -1;
+                }
+                state.storyMode = true;
+                state.isPlaying = true;
+            }
+            updatePlayUI();
+        }
+
+        btnPlay.addEventListener('click', togglePlay);
+        btnQuickPlay.addEventListener('click', togglePlay);
+
+        btnReset.addEventListener('click', () => {
+            state.isPlaying = false;
+            state.storyMode = false;
+            state.storyTime = 0;
+            state.t = 0;
+            updatePlayUI();
+            moveCameraTo([24, 19, 40], [0, -1.5, 6], 'cam3D');
+        });
+
+        const speeds = [0.5, 1.0, 2.0];
+        let speedIdx = 1;
+        btnSpeed.addEventListener('click', () => {
+            speedIdx = (speedIdx + 1) % speeds.length;
+            state.speed = speeds[speedIdx];
+            btnSpeed.textContent = `Tốc độ: ${String(state.speed).replace('.', ',')}×`;
+        });
+
+        tSlider.addEventListener('input', (e) => {
+            state.isPlaying = false;
+            state.storyMode = false;
+            updatePlayUI();
+            state.t = parseFloat(e.target.value);
+        });
+
+        document.querySelectorAll('.preset-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                state.isPlaying = false;
+                state.storyMode = false;
+                updatePlayUI();
+                state.t = parseFloat(btn.dataset.t);
+            });
+        });
+
+        document.getElementById('chkLabels').addEventListener('change', (e) => { state.showLabels = e.target.checked; });
+        document.getElementById('chkProj').addEventListener('change', (e) => {
+            state.showProj = e.target.checked;
+            projGroup.visible = state.showProj;
+        });
+        document.getElementById('chkAxes').addEventListener('change', (e) => {
+            state.showAxes = e.target.checked;
+            axesGroup.visible = state.showAxes;
+        });
+
+        // 5-Scene Storyboard (28 seconds total, matching the written script)
+        function updateStoryboard(st) {
+            ptI1.scale.setScalar(1);
+            ptI2.scale.setScalar(1);
+
+            if (st < 5.0) {
+                // Cảnh 1: 00:00 – 00:05
+                state.t = 0;
+                if (state.lastCamScene !== 1) {
+                    state.lastCamScene = 1;
+                    moveCameraTo([24, 19, 40], [0, -1.5, 6], 'cam3D');
+                }
+                sceneBadge.className = 'shrink-0 px-2 py-0.5 rounded-md bg-blue-500/20 text-blue-300 border border-blue-400/30 text-[10px] font-bold uppercase tracking-wide';
+                sceneBadge.textContent = 'Cảnh 1 / 5';
+                subtitleText.textContent = 'Toàn cảnh bãi thử nghiệm với tấm đĩa chắn bán kính 6 m trên (Oxy). Hai flycam sẵn sàng cất cánh từ A(2; −16; −3) và B(26; 0; 3).';
+            } else if (st < 11.0) {
+                // Cảnh 2: 00:05 – 00:11 (t: 0 -> 8s)
+                const p = (st - 5.0) / 6.0;
+                state.t = 8.0 * p;
+                if (state.lastCamScene !== 2) {
+                    state.lastCamScene = 2;
+                    moveCameraTo([21, 18, 34], [1, -1, 5], 'cam3D');
+                }
+                sceneBadge.className = 'shrink-0 px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-bold uppercase tracking-wide';
+                sceneBadge.textContent = 'Cảnh 2 / 5';
+                subtitleText.textContent = 'Hai flycam bay thẳng đều trên hai độ cao đối xứng z = −3 m và z = +3 m; tia tín hiệu xanh nối chúng truyền qua trung điểm I ngoài đĩa.';
+            } else if (st < 17.5) {
+                // Cảnh 3: 00:11 – 00:17.5 (brief highlight at t=8s, then t: 8 -> 14s)
+                const lt = st - 11.0;
+                if (lt < 0.8) {
+                    state.t = 8.0;
+                    ptI1.scale.setScalar(1.45 + 0.35 * Math.sin(lt * 18));
+                } else {
+                    const p = (lt - 0.8) / 5.7;
+                    state.t = 8.0 + 6.0 * p;
+                }
+                if (state.lastCamScene !== 3) {
+                    state.lastCamScene = 3;
+                    moveCameraTo([15, 22, 24], [1, 0, 3], 'cam3D');
+                }
+                sceneBadge.className = 'shrink-0 px-2 py-0.5 rounded-md bg-red-500/20 text-red-300 border border-red-400/30 text-[10px] font-bold uppercase tracking-wide';
+                sceneBadge.textContent = 'Cảnh 3 / 5';
+                subtitleText.textContent = 'Từ t = 8 s đến t = 14 s: giao điểm I(t) đi xuyên qua tấm đĩa từ I₁(6; 0; 0) đến I₂(0; 6; 0) (OI ≤ 6 m) — hai flycam MẤT TÍN HIỆU!';
+            } else if (st < 23.0) {
+                // Cảnh 4: 00:17.5 – 00:23 (brief pulse at t=14s, then top-down view t: 14 -> 17s)
+                const lt = st - 17.5;
+                if (lt < 0.8) {
+                    state.t = 14.0;
+                    ptI2.scale.setScalar(1.45 + 0.35 * Math.sin(lt * 18));
+                } else {
+                    const p = (lt - 0.8) / 4.7;
+                    state.t = 14.0 + 3.0 * p;
+                }
+                if (state.lastCamScene !== 4) {
+                    state.lastCamScene = 4;
+                    moveCameraTo([0, 48, 8.5], [1, 0, 6], 'camTop');
+                }
+                sceneBadge.className = 'shrink-0 px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-bold uppercase tracking-wide';
+                sceneBadge.textContent = 'Cảnh 4 / 5';
+                subtitleText.textContent = 'Góc chiếu từ trên xuống: tại t = 14 s, giao điểm I thoát khỏi đĩa tại I₂(0; 6; 0), tín hiệu xanh lập tức được khôi phục!';
+            } else {
+                // Cảnh 5: 00:23 – 00:28 (Hero summary)
+                state.t = 17.0;
+                if (state.lastCamScene !== 5) {
+                    state.lastCamScene = 5;
+                    moveCameraTo([24, 19, 40], [0, -1.5, 6], 'cam3D');
+                }
+                sceneBadge.className = 'shrink-0 px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/30 text-[10px] font-bold uppercase tracking-wide';
+                sceneBadge.textContent = 'Cảnh 5 / 5';
+                subtitleText.textContent = 'Chốt đáp số: Hai flycam mất tín hiệu đúng trong khoảng 8 ≤ t ≤ 14 s ⇒ tổng thời gian mất tín hiệu kéo dài 6 giây!';
+            }
+
+            if (st >= state.storyDuration) {
+                state.isPlaying = false;
+                updatePlayUI();
+            }
+        }
+
+        // =========================================================
+        // 8. MINI 2D GRAPH OI(t)
+        // =========================================================
+        const graphCanvas = document.getElementById('graphCanvas');
+        const gCtx = graphCanvas.getContext('2d');
+
+        function drawGraph() {
+            if (!state.panelVisible) return;
+            const rect = graphCanvas.getBoundingClientRect();
+            if (rect.width < 20 || rect.height < 20) return;
+
+            const dpr = window.devicePixelRatio || 1;
+            const tw = Math.floor(rect.width * dpr);
+            const th = Math.floor(rect.height * dpr);
+            if (graphCanvas.width !== tw || graphCanvas.height !== th) {
+                graphCanvas.width = tw;
+                graphCanvas.height = th;
+            }
+            gCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            const w = rect.width, h = rect.height;
+            const pL = 26, pR = 10, pT = 10, pB = 20;
+            const gw = w - pL - pR, gh = h - pT - pB;
+
+            const gx = (t) => pL + (t / T_MAX) * gw;
+            const gy = (d) => pT + gh - (Math.min(17.5, Math.max(0, d)) / 17.5) * gh;
+
+            gCtx.clearRect(0, 0, w, h);
+            gCtx.fillStyle = 'rgba(254, 202, 202, 0.55)';
+            gCtx.fillRect(gx(T_ENTER), pT, gx(T_EXIT) - gx(T_ENTER), gh);
+
+            gCtx.strokeStyle = '#e2e8f0';
+            gCtx.lineWidth = 1;
+            [6, 12].forEach((v) => {
+                const y = gy(v);
+                gCtx.beginPath(); gCtx.moveTo(pL, y); gCtx.lineTo(w - pR, y); gCtx.stroke();
+                gCtx.fillStyle = '#64748b'; gCtx.font = '600 9px Inter, sans-serif'; gCtx.textAlign = 'right';
+                gCtx.fillText(String(v), pL - 4, y + 3);
+            });
+
+            gCtx.strokeStyle = '#475569'; gCtx.lineWidth = 1.2;
+            gCtx.beginPath(); gCtx.moveTo(pL, pT); gCtx.lineTo(pL, pT + gh); gCtx.lineTo(w - pR, pT + gh); gCtx.stroke();
+
+            gCtx.fillStyle = '#b91c1c'; gCtx.font = '700 9px Inter, sans-serif'; gCtx.textAlign = 'center';
+            gCtx.fillText('8s', gx(8), h - 5);
+            gCtx.fillText('14s', gx(14), h - 5);
+
+            gCtx.setLineDash([4, 3]); gCtx.strokeStyle = '#dc2626'; gCtx.lineWidth = 1.5;
+            gCtx.beginPath(); gCtx.moveTo(pL, gy(6)); gCtx.lineTo(w - pR, gy(6)); gCtx.stroke();
+            gCtx.setLineDash([]);
+
+            gCtx.strokeStyle = '#2563eb'; gCtx.lineWidth = 2.1;
+            gCtx.beginPath();
+            for (let t = 0; t <= T_MAX; t += 0.15) {
+                const px = gx(t), py = gy(getOI(t));
+                if (t === 0) gCtx.moveTo(px, py); else gCtx.lineTo(px, py);
+            }
+            gCtx.stroke();
+
+            const curOI = getOI(state.t);
+            const isBlocked = curOI <= DISC_R + 1e-6;
+            gCtx.beginPath(); gCtx.arc(gx(state.t), gy(curOI), 4.5, 0, Math.PI * 2);
+            gCtx.fillStyle = isBlocked ? '#dc2626' : '#059669';
+            gCtx.fill(); gCtx.strokeStyle = '#ffffff'; gCtx.lineWidth = 1.5; gCtx.stroke();
+        }
+
+        // =========================================================
+        // 9. OPTIONAL STATIC LABELS (NEVER COVER FLYCAMS, HIDDEN IN FLIGHT)
+        // =========================================================
+        const projVec = new THREE.Vector3();
+        function placeLabel(el, pos3d, visible) {
+            if (!visible) { el.style.opacity = '0'; return; }
+            const vw = viewportWrap.clientWidth;
+            const vh = viewportWrap.clientHeight;
+            projVec.copy(pos3d).project(camera);
+            if (projVec.z > 1 || projVec.z < -1) { el.style.opacity = '0'; return; }
+            const sx = (projVec.x * 0.5 + 0.5) * vw;
+            const sy = (-projVec.y * 0.5 + 0.5) * vh;
+            if (sx < 18 || sx > vw - 18 || sy < 14 || sy > vh - 14) { el.style.opacity = '0'; return; }
+            el.style.left = `${sx}px`;
+            el.style.top = `${sy}px`;
+            el.style.opacity = '1';
+        }
+
+        function handleViewportResize() {
+            const w = Math.max(1, viewportWrap.clientWidth);
+            const h = Math.max(1, viewportWrap.clientHeight);
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h);
+            state.lastGraphT = null;
+            drawGraph();
+        }
+
+        const ro = new ResizeObserver(handleViewportResize);
+        ro.observe(viewportWrap);
+        window.addEventListener('resize', handleViewportResize);
+
+        // =========================================================
+        // 10. MAIN RENDER LOOP
+        // =========================================================
+        let lastTime = 0;
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+            if (!lastTime) lastTime = now;
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+
+            if (state.isPlaying && state.storyMode) {
+                state.storyTime += dt * state.speed;
+                updateStoryboard(state.storyTime);
+            }
+
+            // Smooth camera lerp
+            if (state.camLerp) {
+                state.camLerp.progress = Math.min(1, state.camLerp.progress + dt * 1.6);
+                const p = easeInOut(state.camLerp.progress);
+                camera.position.lerpVectors(state.camLerp.startPos, state.camLerp.endPos, p);
+                controls.target.lerpVectors(state.camLerp.startTgt, state.camLerp.endTgt, p);
+                if (state.camLerp.progress >= 1) state.camLerp = null;
+            }
+
+            // Gentle drifting clouds & continuous spinning drone rotors
+            clouds.forEach((c, idx) => {
+                c.position.x += dt * (0.28 + idx * 0.05);
+                if (c.position.x > 75) c.position.x = -75;
+            });
+            const spinStep = dt * 26;
+            flycam1.rotors.forEach((r) => { r.rotation.y += spinStep; });
+            flycam2.rotors.forEach((r) => { r.rotation.y -= spinStep; });
+
+            // Current geometry
+            const t = state.t;
+            const M = getM(t), N = getN(t), I = getI(t), oi = getOI(t);
+            const isBlocked = oi <= DISC_R + 1e-6;
+            const lostDur = t <= T_ENTER ? 0 : (t >= T_EXIT ? 6.0 : t - T_ENTER);
+
+            const vA = to3D(2, -16, -3);
+            const vB = to3D(26, 0, 3);
+            const vM = to3D(M.x, M.y, M.z);
+            const vN = to3D(N.x, N.y, N.z);
+            const vI = to3D(I.x, I.y, 0.12);
+
+            const bob = Math.sin(now * 0.0055) * 0.08;
+            flycam1.grp.position.set(vM.x, vM.y + bob, vM.z);
+            flycam2.grp.position.set(vN.x, vN.y - bob, vN.z);
+
+            // Dynamic glowing flight trails behind each flycam
+            updateTube(trail1, vA, vM);
+            updateTube(trail2, vB, vN);
+
+            // LED status
+            const ledColor = isBlocked ? 0xef4444 : 0x10b981;
+            const ledInt = isBlocked ? (1.0 + 1.2 * Math.abs(Math.sin(now * 0.012))) : 1.6;
+            flycam1.ledMat.color.setHex(ledColor); flycam1.ledMat.emissive.setHex(ledColor); flycam1.ledMat.emissiveIntensity = ledInt;
+            flycam2.ledMat.color.setHex(ledColor); flycam2.ledMat.emissive.setHex(ledColor); flycam2.ledMat.emissiveIntensity = ledInt;
+
+            // Disc highlight
+            discMat.emissiveIntensity = isBlocked ? (0.30 + 0.15 * Math.sin(now * 0.008)) : 0.12;
+            discMat.opacity = isBlocked ? 0.76 : 0.62;
+
+            // Signal Beam MN
+            const dirMN = new THREE.Vector3().subVectors(vN, vM);
+            const lenMN = dirMN.length();
+
+            if (isBlocked) {
+                beamSolid.visible = false;
+                pulseBeads.forEach((b) => { b.visible = false; });
+                beamBlocked.visible = true;
+                updateLine(beamBlocked, vM, vN);
+
+                rippleRing.visible = true;
+                rippleRing.position.set(vI.x, 0.14, vI.z);
+                const rProg = (now * 0.0014) % 1;
+                const sc = 0.6 + rProg * 2.2;
+                rippleRing.scale.set(sc, sc, 1);
+                rippleMat.opacity = (1 - rProg) * 0.85;
+            } else {
+                beamBlocked.visible = false;
+                rippleRing.visible = false;
+                beamSolid.visible = true;
+                beamSolid.scale.set(1, lenMN, 1);
+                beamSolid.position.copy(vM).addScaledVector(dirMN.clone().normalize(), lenMN / 2);
+                beamSolid.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirMN.clone().normalize());
+
+                const basePhase = (now * 0.00055) % 1;
+                pulseBeads.forEach((b, idx) => {
+                    b.visible = true;
+                    const u = (basePhase + idx / pulseBeads.length) % 1;
+                    b.position.lerpVectors(vM, vN, u);
+                });
+            }
+
+            // Moving intersection point I(t)
+            ptI.position.copy(vI);
+            const iHex = isBlocked ? 0xdc2626 : 0x059669;
+            ptI.material.color.setHex(iHex);
+            ptI.material.emissive.setHex(iHex);
+
+            // Projections onto (Oxy)
+            updateLine(dropM, vM, to3D(M.x, M.y, 0.04));
+            updateLine(dropN, vN, to3D(N.x, N.y, 0.04));
+            updateLine(lineOI, to3D(0, 0, 0.12), vI);
+            lineOI.material.color.setHex(isBlocked ? 0xb91c1c : 0x0284c7);
+
+            // Update UI Numbers (inside panel & bottom bar)
+            tSlider.value = t.toFixed(2);
+            valSlider.textContent = `${fmt(t)} s`;
+            sceneStep.textContent = `t = ${fmt(t)} s`;
+            progressBar.style.width = `${state.storyMode ? Math.min(100, (state.storyTime / state.storyDuration) * 100) : (t / T_MAX) * 100}%`;
+
+            coordM.textContent = `(${fmt(M.x, 1)}; ${fmt(M.y, 1)}; −3)`;
+            coordN.textContent = `(${fmt(N.x, 1)}; 0; 3)`;
+            coordI.textContent = `(${fmt(I.x, 1)}; ${fmt(I.y, 1)}; 0)`;
+            valOI.textContent = `${fmt(oi)} m`;
+            valLost.textContent = `${fmt(lostDur)} / 6,00 s`;
+
+            if (isBlocked) {
+                valOI.className = 'text-sm font-extrabold text-red-600';
+                statusPill.className = 'text-center text-xs font-extrabold py-2 px-2.5 rounded-xl bg-red-100 text-red-800 border border-red-300';
+                statusPill.textContent = `✕ MẤT TÍN HIỆU (OI = ${fmt(oi)} m ≤ 6 m)`;
+                if (!state.storyMode) {
+                    sceneBadge.className = 'shrink-0 px-2 py-0.5 rounded-md bg-red-500/20 text-red-300 border border-red-400/30 text-[10px] font-bold uppercase tracking-wide';
+                    sceneBadge.textContent = 'Mất tín hiệu';
+                    subtitleText.textContent = `Tại t = ${fmt(t)} s (8 ≤ t ≤ 14): giao điểm I(${fmt(I.x,1)}; ${fmt(I.y,1)}; 0) nằm trong đĩa chắn (OI = ${fmt(oi)} m ≤ 6 m) nên hai flycam bị chắn sóng!`;
+                }
+            } else {
+                valOI.className = 'text-sm font-extrabold text-emerald-700';
+                statusPill.className = 'text-center text-xs font-extrabold py-2 px-2.5 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-300';
+                statusPill.textContent = `✓ CÓ TÍN HIỆU (OI = ${fmt(oi)} m > 6 m)`;
+                if (!state.storyMode) {
+                    sceneBadge.className = 'shrink-0 px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-bold uppercase tracking-wide';
+                    sceneBadge.textContent = 'Có tín hiệu';
+                    subtitleText.textContent = t < T_ENTER
+                        ? `Trước t = 8 s: giao điểm I đang ở ngoài đĩa chắn (OI = ${fmt(oi)} m > 6 m), hai flycam truyền tín hiệu bình thường.`
+                        : `Sau t = 14 s: giao điểm I đã thoát khỏi đĩa chắn (OI = ${fmt(oi)} m > 6 m). Tổng thời gian mất tín hiệu = 6 giây!`;
+                }
+            }
+
+            // NEVER display coordinate overlays while flying; only show static labels when paused AND user ticks checkbox
+            const showStaticLabelsNow = state.showLabels && !state.isPlaying;
+            labelsLayer.style.opacity = showStaticLabelsNow ? '1' : '0';
+            if (showStaticLabelsNow) {
+                placeLabel(lbls.Ox, to3D(30.0, 0, 0), state.showAxes);
+                placeLabel(lbls.Oy, to3D(0, 20.0, 0), state.showAxes);
+                placeLabel(lbls.Oz, to3D(0, 0, 10.4), state.showAxes);
+                placeLabel(lbls.O,  to3D(-1.2, -1.2, 0.3), state.showAxes);
+                placeLabel(lbls.A,  to3D(2, -16, -4.4), true);
+                placeLabel(lbls.B,  to3D(26, 0, 4.4), true);
+                placeLabel(lbls.I1, to3D(7.3, 0.4, -0.9), true);
+                placeLabel(lbls.I2, to3D(-1.5, 7.5, 0.4), true);
+                placeLabel(lbls.r,  to3D(DISC_R * Math.cos(radAngle) * 0.65, DISC_R * Math.sin(radAngle) * 0.65, 0.45), true);
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+
+            if (state.panelVisible && state.lastGraphT !== state.t) {
+                state.lastGraphT = state.t;
+                drawGraph();
+            }
+        }
+
+        window.onload = function () {
+            setPanelVisible(false);
+            handleViewportResize();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>

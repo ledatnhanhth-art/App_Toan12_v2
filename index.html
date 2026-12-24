@@ -28,6 +28,7 @@
       --amber: #d97706; --amber-bg: #fef3c7; --amber-tx: #b45309;
       --teal: #0d9488; --teal-bg: #ccfbf1; --teal-tx: #0f766e;
       --purple: #7c3aed; --purple-bg: #ede9fe; --purple-tx: #6d28d9;
+      --danger: #dc2626; --danger-bg: #fee2e2; --danger-tx: #b91c1c;
     }
     [data-theme="dark"] {
       --bg: #0b1120;
@@ -42,6 +43,7 @@
       --amber-bg: rgba(217,119,6,.22); --amber-tx: #fcd34d;
       --teal-bg: rgba(13,148,136,.22); --teal-tx: #5eead4;
       --purple-bg: rgba(124,58,237,.22); --purple-tx: #c4b5fd;
+      --danger-bg: rgba(220,38,38,.22); --danger-tx: #fca5a5;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
@@ -104,14 +106,53 @@
     }
     .cat-card:hover { transform: translateY(-2px); }
     .cat-card.active { border-color: var(--cat-color, var(--blue)); box-shadow: 0 8px 22px rgba(37,99,235,.16); }
-    .cat-head { display: flex; justify-content: space-between; align-items: center; }
+    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
     .cat-icon { font-size: 1.35rem; }
     .cat-count {
-      font-size: .76rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+      font-size: .74rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
       background: var(--cat-bg, var(--blue-bg)); color: var(--cat-tx, var(--blue-tx));
+      white-space: nowrap;
     }
+    .cat-count.is-locked { background: var(--danger-bg); color: var(--danger-tx); }
+    .cat-count.is-unlocked-gv { background: #dcfce7; color: #15803d; }
     .cat-name { font-size: .95rem; font-weight: 700; line-height: 1.3; }
     .cat-desc { font-size: .76rem; color: var(--muted); line-height: 1.35; }
+
+    /* Lock Banner for Simulations */
+    .lock-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 13px 16px;
+      margin-bottom: 14px;
+      border-radius: 14px;
+      border: 1.5px solid #fca5a5;
+      background: var(--danger-bg);
+      color: var(--danger-tx);
+    }
+    .lock-banner.show { display: flex; }
+    .lock-banner.unlocked-mode {
+      border-color: #86efac;
+      background: #ecfdf5;
+      color: #065f46;
+    }
+    [data-theme="dark"] .lock-banner.unlocked-mode {
+      background: rgba(16,185,129,.18);
+      color: #6ee7b7;
+      border-color: rgba(16,185,129,.45);
+    }
+    .lock-banner-text {
+      display: flex; align-items: center; gap: 10px; font-size: .88rem; font-weight: 600; line-height: 1.4;
+    }
+    .lock-action-btn {
+      border: none; border-radius: 10px; padding: 9px 14px; font-family: inherit;
+      font-size: .84rem; font-weight: 700; cursor: pointer; white-space: nowrap; transition: filter .15s;
+    }
+    .lock-action-btn:hover { filter: brightness(1.06); }
+    .lock-action-btn.btn-unlock { background: #0f766e; color: #fff; }
+    .lock-action-btn.btn-relock { background: #dc2626; color: #fff; }
 
     /* Toolbar: Search + Filter Pills */
     .toolbar {
@@ -145,6 +186,8 @@
       box-shadow: var(--shadow); transition: transform .16s, border-color .16s;
     }
     .card:hover { transform: translateY(-2px); border-color: var(--cat-color, var(--blue)); }
+    .card.card-locked { opacity: .84; border-style: dashed; }
+    .card.card-locked:hover { transform: none; border-color: var(--danger); }
     .badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .badge {
       font-size: .72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
@@ -152,6 +195,7 @@
     }
     .badge.new { background: #fee2e2; color: #b91c1c; }
     .badge.done { background: #dcfce7; color: #15803d; margin-left: auto; }
+    .badge.locked-badge { background: var(--danger-bg); color: var(--danger-tx); margin-left: auto; }
     .card-title { margin: 8px 0 0; font-size: .98rem; font-weight: 700; line-height: 1.45; }
     .card-actions { display: flex; gap: 8px; }
     .btn-open {
@@ -160,11 +204,45 @@
       cursor: pointer; font-family: inherit; transition: filter .15s;
     }
     .btn-open:hover { filter: brightness(1.08); }
+    .btn-open.btn-locked {
+      background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); cursor: not-allowed;
+    }
+    .btn-open.btn-locked.can-unlock {
+      cursor: pointer; color: var(--danger-tx); border-color: #fca5a5; background: var(--danger-bg);
+    }
     .btn-done {
       background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
       padding: 10px 12px; border-radius: 11px; font-size: .88rem; cursor: pointer; font-weight: 700;
     }
     .btn-done.checked { background: #dcfce7; color: #15803d; border-color: #86efac; }
+
+    /* Unlock Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15,23,42,.58); backdrop-filter: blur(4px);
+      z-index: 150; display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 390px; background: var(--surface); color: var(--text);
+      border: 1px solid var(--border); border-radius: 18px; padding: 20px;
+      box-shadow: 0 20px 50px rgba(0,0,0,.3);
+    }
+    .modal-box h3 { margin: 0 0 6px; font-size: 1.05rem; font-weight: 800; }
+    .modal-box p { margin: 0 0 14px; font-size: .84rem; color: var(--muted); line-height: 1.45; }
+    .modal-input {
+      width: 100%; padding: 11px 14px; border-radius: 11px; border: 1.5px solid var(--border);
+      background: var(--surface-2); color: var(--text); font-family: inherit; font-size: .95rem;
+      outline: none; margin-bottom: 8px;
+    }
+    .modal-input:focus { border-color: var(--teal); }
+    .modal-err { color: var(--danger); font-size: .8rem; font-weight: 600; min-height: 18px; margin-bottom: 10px; }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+    .modal-btn {
+      padding: 9px 15px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); font-family: inherit; font-size: .86rem;
+      font-weight: 700; cursor: pointer;
+    }
+    .modal-btn.primary { background: var(--teal); color: #fff; border-color: var(--teal); }
 
     /* Fullscreen Viewer */
     #viewer { position: fixed; inset: 0; background: #fff; z-index: 100; display: none; flex-direction: column; }
@@ -220,8 +298,11 @@
   </header>
 
   <main>
-    <!-- Danh sách chọn 4 mục lớn (tự mở rộng nếu thầy thêm thư mục mới) -->
+    <!-- Danh sách chọn 4 mục lớn -->
     <div id="cat-grid" class="cat-grid"></div>
+
+    <!-- Thanh trạng thái Đóng / Mở khóa cho phần Mô phỏng -->
+    <div id="lock-banner" class="lock-banner"></div>
 
     <div class="toolbar">
       <input id="search" class="search-box" type="search" placeholder="🔍 Tìm tên đề thi hoặc mô phỏng..." oninput="renderItems()" />
@@ -241,6 +322,21 @@
     <div id="item-grid" class="grid"></div>
   </main>
 
+  <!-- Hộp thoại nhập mã mở khóa phần Mô phỏng -->
+  <div id="unlock-modal" class="modal-backdrop" onclick="if(event.target===this) closeUnlockModal()">
+    <div class="modal-box">
+      <h3>🔓 Mở khóa phần Mô phỏng</h3>
+      <p>Nhập mã giáo viên đã thiết lập trong <code>build_app.py</code> để mở khóa các bài mô phỏng trên thiết bị này.</p>
+      <input id="unlock-input" class="modal-input" type="password" placeholder="Nhập mã mở khóa..." autocomplete="new-password"
+             onkeydown="if(event.key==='Enter') submitUnlockCode()" />
+      <div id="unlock-err" class="modal-err"></div>
+      <div class="modal-actions">
+        <button class="modal-btn" onclick="closeUnlockModal()">Hủy</button>
+        <button class="modal-btn primary" onclick="submitUnlockCode()">Mở khóa ngay</button>
+      </div>
+    </div>
+  </div>
+
   <div id="viewer">
     <div class="viewer-bar">
       <button onclick="closeViewer()">← Quay lại</button>
@@ -258,6 +354,7 @@
   <script>
     const DONE_KEY = "toan12_done_v2";
     const THEME_KEY = "toan12_theme_v2";
+    const UNLOCK_SESSION_KEY = "toan12_mp_unlock_code_v1";
     const COLOR_VARS = {
       blue:   ["var(--blue)",   "var(--blue-bg)",   "var(--blue-tx)"],
       indigo: ["var(--indigo)", "var(--indigo-bg)", "var(--indigo-tx)"],
@@ -271,6 +368,100 @@
     let activeFilter = "all";
     let currentViewingId = null;
 
+    // --- Helper băm & giải mã đường dẫn khớp 100% với build_app.py ---
+    function fnv1aHex(str) {
+      const bytes = new TextEncoder().encode(str);
+      let h = 0x811c9dc5;
+      for (let i = 0; i < bytes.length; i++) {
+        h ^= bytes[i];
+        h = Math.imul(h, 0x01000193) >>> 0;
+      }
+      return h.toString(16).padStart(8, "0");
+    }
+
+    function decodeFilePath(b64, secret) {
+      try {
+        const bin = atob(b64);
+        const key = new TextEncoder().encode("MP_KEY:" + secret);
+        const out = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) {
+          out[i] = bin.charCodeAt(i) ^ key[i % key.length];
+        }
+        return new TextDecoder().decode(out);
+      } catch {
+        return "";
+      }
+    }
+
+    function getSessionUnlockCode(cat) {
+      if (!cat || !cat.has_unlock_code || !cat.unlock_hash) return "";
+      try {
+        const saved = sessionStorage.getItem(UNLOCK_SESSION_KEY) || "";
+        if (saved && fnv1aHex("MP_SALT:" + saved) === cat.unlock_hash) return saved;
+      } catch {}
+      return "";
+    }
+
+    function isCategoryUnlockedByTeacher(cat) {
+      return !!getSessionUnlockCode(cat);
+    }
+
+    function isItemEffectivelyLocked(cat, item) {
+      if (!item || !item.locked) return false;
+      return !isCategoryUnlockedByTeacher(cat);
+    }
+
+    function resolveItemFile(cat, item) {
+      if (item.file) return item.file;
+      if (item.locked && item.file_enc) {
+        const code = getSessionUnlockCode(cat);
+        if (code) return decodeFilePath(item.file_enc, code);
+      }
+      return "";
+    }
+
+    function openUnlockModal() {
+      document.getElementById("unlock-err").textContent = "";
+      const inp = document.getElementById("unlock-input");
+      inp.value = "";
+      document.getElementById("unlock-modal").classList.add("open");
+      setTimeout(() => inp.focus(), 60);
+    }
+
+    function closeUnlockModal() {
+      document.getElementById("unlock-modal").classList.remove("open");
+    }
+
+    function submitUnlockCode() {
+      const cat = catalog.categories.find(c => c.id === "mo_phong");
+      const code = document.getElementById("unlock-input").value.trim();
+      if (!cat || !cat.unlock_hash) {
+        closeUnlockModal();
+        return;
+      }
+      if (fnv1aHex("MP_SALT:" + code) === cat.unlock_hash) {
+        try { sessionStorage.setItem(UNLOCK_SESSION_KEY, code); } catch {}
+        closeUnlockModal();
+        updateProgress();
+        renderCategories();
+        renderItems();
+        showToast("🔓 Đã mở khóa phần Mô phỏng!");
+      } else {
+        document.getElementById("unlock-err").textContent = "Mã mở khóa chưa đúng, vui lòng thử lại.";
+        document.getElementById("unlock-input").select();
+      }
+    }
+
+    function relockSimulations() {
+      try { sessionStorage.removeItem(UNLOCK_SESSION_KEY); } catch {}
+      closeViewer();
+      updateProgress();
+      renderCategories();
+      renderItems();
+      showToast("🔒 Đã đóng / khóa lại phần Mô phỏng!");
+    }
+
+    // --- Done & Theme ---
     function getDoneSet() {
       try { return new Set(JSON.parse(localStorage.getItem(DONE_KEY) || "[]")); }
       catch { return new Set(); }
@@ -325,7 +516,9 @@
 
     function updateProgress() {
       const done = getDoneSet();
-      const allIds = catalog.categories.flatMap(c => (c.items || []).map(i => i.id));
+      const allIds = catalog.categories.flatMap(c =>
+        (c.items || []).filter(i => !isItemEffectivelyLocked(c, i)).map(i => i.id)
+      );
       const total = allIds.length;
       const count = allIds.filter(id => done.has(id)).length;
       const pct = total ? Math.round((count / total) * 100) : 0;
@@ -338,13 +531,30 @@
       grid.innerHTML = catalog.categories.map(cat => {
         const [cMain, cBg, cTx] = COLOR_VARS[cat.color] || COLOR_VARS.blue;
         const isActive = cat.id === activeCatId;
+        const unlockedByGV = isCategoryUnlockedByTeacher(cat);
+        const hasAnyLocked = cat.lock_control && (cat.locked || (cat.locked_count || 0) > 0);
+
+        let badgeClass = "cat-count";
+        let badgeText = `${(cat.items || []).length} mục`;
+        if (hasAnyLocked) {
+          if (unlockedByGV) {
+            badgeClass += " is-unlocked-gv";
+            badgeText = `🔓 Đã mở (${(cat.items || []).length})`;
+          } else if (cat.locked) {
+            badgeClass += " is-locked";
+            badgeText = "🔒 Đang đóng";
+          } else {
+            badgeText = `${(cat.items || []).length} mục (🔒${cat.locked_count})`;
+          }
+        }
+
         return `
           <button class="cat-card ${isActive ? 'active' : ''}"
                   style="--cat-color:${cMain};--cat-bg:${cBg};--cat-tx:${cTx}"
                   onclick="selectCategory('${cat.id}')">
             <div class="cat-head">
               <span class="cat-icon">${cat.icon || '📂'}</span>
-              <span class="cat-count">${(cat.items || []).length} mục</span>
+              <span class="${badgeClass}">${badgeText}</span>
             </div>
             <div class="cat-name">${cat.name}</div>
             <div class="cat-desc">${cat.desc || ''}</div>
@@ -352,9 +562,48 @@
       }).join("");
     }
 
+    function renderLockBanner(cat) {
+      const banner = document.getElementById("lock-banner");
+      if (!cat || !cat.lock_control) {
+        banner.className = "lock-banner";
+        banner.innerHTML = "";
+        return;
+      }
+      const hasLockedItems = cat.locked || (cat.locked_count || 0) > 0;
+      if (!hasLockedItems) {
+        banner.className = "lock-banner";
+        banner.innerHTML = "";
+        return;
+      }
+
+      const unlockedByGV = isCategoryUnlockedByTeacher(cat);
+      if (unlockedByGV) {
+        banner.className = "lock-banner show unlocked-mode";
+        banner.innerHTML = `
+          <div class="lock-banner-text">
+            <span>🔓</span>
+            <span>Phần Mô phỏng đang ở chế độ <strong>Mở khóa (Giáo viên)</strong> trên thiết bị này.</span>
+          </div>
+          <button class="lock-action-btn btn-relock" onclick="relockSimulations()">🔒 Đóng / Khóa lại</button>`;
+      } else {
+        banner.className = "lock-banner show";
+        const msg = cat.lock_message || "Phần mô phỏng đang tạm đóng.";
+        const unlockBtn = cat.has_unlock_code
+          ? `<button class="lock-action-btn btn-unlock" onclick="openUnlockModal()">🔓 Mở khóa (Giáo viên)</button>`
+          : "";
+        banner.innerHTML = `
+          <div class="lock-banner-text">
+            <span>🔒</span>
+            <span>${msg}</span>
+          </div>
+          ${unlockBtn}`;
+      }
+    }
+
     function renderItems() {
       const cat = catalog.categories.find(c => c.id === activeCatId);
       const grid = document.getElementById("item-grid");
+      renderLockBanner(cat);
       if (!cat) { grid.innerHTML = `<div class="empty">Chưa có danh mục nào.</div>`; return; }
 
       const [cMain, cBg, cTx] = COLOR_VARS[cat.color] || COLOR_VARS.blue;
@@ -379,8 +628,31 @@
       }
 
       grid.innerHTML = items.map(it => {
+        const locked = isItemEffectivelyLocked(cat, it);
         const isDone = done.has(it.id);
-        const safeObj = JSON.stringify(it).replace(/'/g, "&#39;");
+        const safeId = it.id.replace(/'/g, "\\'");
+
+        if (locked) {
+          const canUnlock = !!cat.has_unlock_code;
+          const btnAttr = canUnlock
+            ? `class="btn-open btn-locked can-unlock" onclick="openUnlockModal()"`
+            : `class="btn-open btn-locked" disabled`;
+          const btnText = canUnlock ? "🔒 Đang đóng · Bấm để mở khóa" : "🔒 Đang đóng";
+          return `
+            <div class="card card-locked" style="--cat-color:${cMain};--cat-bg:${cBg};--cat-tx:${cTx}">
+              <div>
+                <div class="badges">
+                  <span class="badge">${it.tag || cat.name}</span>
+                  <span class="badge locked-badge">🔒 Đang khóa</span>
+                </div>
+                <div class="card-title">${it.title}</div>
+              </div>
+              <div class="card-actions">
+                <button ${btnAttr}>${btnText}</button>
+              </div>
+            </div>`;
+        }
+
         return `
           <div class="card" style="--cat-color:${cMain};--cat-bg:${cBg};--cat-tx:${cTx}">
             <div>
@@ -392,8 +664,8 @@
               <div class="card-title">${it.title}</div>
             </div>
             <div class="card-actions">
-              <button class="btn-open" onclick='openViewer(${safeObj})'>${cat.btn_label || '▶ Mở ngay'}</button>
-              <button class="btn-done ${isDone ? 'checked' : ''}" title="Đánh dấu đã làm" onclick="toggleDone('${it.id}')">
+              <button class="btn-open" onclick="openViewerById('${safeId}')">${cat.btn_label || '▶ Mở ngay'}</button>
+              <button class="btn-done ${isDone ? 'checked' : ''}" title="Đánh dấu đã làm" onclick="toggleDone('${safeId}')">
                 ${isDone ? '✓' : '○'}
               </button>
             </div>
@@ -401,14 +673,29 @@
       }).join("");
     }
 
-    function openViewer(item) {
+    function openViewerById(itemId) {
+      const cat = catalog.categories.find(c => c.id === activeCatId);
+      if (!cat) return;
+      const item = (cat.items || []).find(i => i.id === itemId);
+      if (!item) return;
+      if (isItemEffectivelyLocked(cat, item)) {
+        if (cat.has_unlock_code) openUnlockModal();
+        else showToast("🔒 Mục mô phỏng này hiện đang đóng!");
+        return;
+      }
+      const targetFile = resolveItemFile(cat, item);
+      if (!targetFile) {
+        showToast("Không mở được đường dẫn mô phỏng.");
+        return;
+      }
       currentViewingId = item.id;
       document.getElementById("viewer-title").textContent = item.title;
-      document.getElementById("viewer-ext").href = item.file;
-      document.getElementById("viewer-frame").src = item.file;
+      document.getElementById("viewer-ext").href = targetFile;
+      document.getElementById("viewer-frame").src = targetFile;
       document.getElementById("viewer").classList.add("open");
       history.pushState({ viewer: true }, "");
     }
+
     function closeViewer() {
       currentViewingId = null;
       document.getElementById("viewer").classList.remove("open");
@@ -422,7 +709,7 @@
       const t = document.getElementById("toast");
       t.textContent = msg;
       t.style.display = "block";
-      setTimeout(() => t.style.display = "none", 2500);
+      setTimeout(() => t.style.display = "none", 2600);
     }
     function shareApp() {
       const url = window.location.href;
@@ -446,8 +733,6 @@
       renderItems();
     }
 
-    // Ưu tiên tải catalog.json (luôn mới nhất khi đưa lên GitHub Pages / Netlify);
-    // nếu mở offline trực tiếp trên PC thì tự dùng window.APP_CATALOG từ catalog_data.js
     fetch("./catalog.json?v=" + Date.now())
       .then(r => { if (!r.ok) throw new Error(); return r.json(); })
       .then(boot)

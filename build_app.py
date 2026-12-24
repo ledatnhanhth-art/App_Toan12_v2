@@ -1,6 +1,36 @@
-import os, re, json, datetime, subprocess
+import os, re, sys, json, base64, datetime, subprocess
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# ==============================================================================
+# CẤU HÌNH CHẾ ĐỘ ĐÓNG / MỞ KHÓA CHO PHẦN "MÔ PHỎNG TRONG CÁC ĐỀ" (mo_phong/)
+# ------------------------------------------------------------------------------
+# Cách 1 (Sửa nhanh tại đây):
+#   MO_PHONG_LOCKED = True   -> ĐÓNG / KHÓA phần Mô phỏng (học sinh không mở được)
+#   MO_PHONG_LOCKED = False  -> MỞ KHÓA phần Mô phỏng (học sinh xem bình thường)
+#
+# Cách 2 (Chạy lệnh nhanh ở Terminal / CMD, tự động lưu lại cấu hình):
+#   python build_app.py --khoa      (Đóng / khóa phần mô phỏng & cập nhật web)
+#   python build_app.py --mo        (Mở khóa phần mô phỏng & cập nhật web)
+#   python build_app.py --trangthai (Xem trạng thái hiện tại)
+# ==============================================================================
+MO_PHONG_LOCKED = True
+
+# Mật khẩu mở khóa nhanh ngay trên web dành cho Giáo viên khi trình chiếu trên lớp.
+# - Nhập mã (VD: "1234"): Khi đang đóng, GV bấm nút "Mở khóa" trên web để mở xem và bấm "Đóng lại" bất kỳ lúc nào.
+# - Để trống "": Khóa cứng hoàn toàn, trên web sẽ không hiện nút mở khóa và không xuất đường dẫn file.
+MO_PHONG_UNLOCK_CODE = "nhanle"
+
+# Thông báo hiển thị cho học sinh khi phần mô phỏng đang đóng
+MO_PHONG_LOCK_MESSAGE = "Phần mô phỏng đang tạm đóng. Giáo viên sẽ mở khóa khi giảng bài trên lớp."
+
+# (Tùy chọn) Khóa riêng từng file khi MO_PHONG_LOCKED = False (ghi đúng tên file .html trong thư mục mo_phong/)
+# Ví dụ: MO_PHONG_LOCKED_FILES = ["mo_phong_3d_flycam.html"]
+MO_PHONG_LOCKED_FILES = []
+
+# (Tùy chọn) Mở riêng từng file ngay cả khi MO_PHONG_LOCKED = True
+# Ví dụ: MO_PHONG_UNLOCKED_FILES = ["mo_phong_xe_cuu_hoa.html"]
+MO_PHONG_UNLOCKED_FILES = []
 
 # 4 danh mục mặc định cố định thứ tự
 DEFAULT_CATEGORIES = [
@@ -42,7 +72,43 @@ DEFAULT_CATEGORIES = [
     }
 ]
 
-IGNORE_DIRS = {".git", ".github", "__pycache__", "node_modules", "assets"}
+IGNORE_DIRS = {".git", ".github", "__pycache__", "node_modules", "assets", "_backup_truoc_khi_sua"}
+
+def fnv1a_hex(text: str) -> str:
+    """Hàm băm FNV-1a 32-bit khớp 100% giữa Python và JS (chạy tốt cả offline file://)."""
+    h = 0x811C9DC5
+    for b in text.encode("utf-8"):
+        h ^= b
+        h = (h * 0x01000193) & 0xFFFFFFFF
+    return f"{h:08x}"
+
+def encode_file_path(path_str: str, secret: str) -> str:
+    """Mã hóa nhẹ đường dẫn file khi đang khóa để học sinh không mở trực tiếp từ catalog.json."""
+    if not secret:
+        return ""
+    data = path_str.encode("utf-8")
+    key = ("MP_KEY:" + secret).encode("utf-8")
+    out = bytes([data[i] ^ key[i % len(key)] for i in range(len(data))])
+    return base64.b64encode(out).decode("ascii")
+
+def persist_lock_flag(new_locked: bool):
+    """Cập nhật dòng MO_PHONG_LOCKED trong chính file build_app.py khi dùng cờ --khoa / --mo."""
+    script_path = os.path.abspath(__file__)
+    try:
+        with open(script_path, "r", encoding="utf-8") as f:
+            src = f.read()
+        updated, n = re.subn(
+            r"^(MO_PHONG_LOCKED\s*=\s*)(True|False)\b",
+            rf"\g<1>{'True' if new_locked else 'False'}",
+            src,
+            count=1,
+            flags=re.MULTILINE
+        )
+        if n > 0 and updated != src:
+            with open(script_path, "w", encoding="utf-8") as f:
+                f.write(updated)
+    except Exception as e:
+        print("[CANH BAO] Khong luu duoc trang thai vao build_app.py:", e)
 
 def natural_key(text):
     return [int(c) if c.isdigit() else c.lower() for c in re.split(r"(\d+)", text)]
@@ -84,7 +150,15 @@ def detect_tag(fname, default_tag):
     if "ha_tinh" in low: return "Sở Hà Tĩnh"
     return default_tag
 
-def scan_category(cat_info):
+def is_simulation_item_locked(fname: str, section_locked: bool) -> bool:
+    low = fname.lower()
+    unlocked_set = {x.strip().lower() for x in MO_PHONG_UNLOCKED_FILES if x.strip()}
+    locked_set = {x.strip().lower() for x in MO_PHONG_LOCKED_FILES if x.strip()}
+    if section_locked:
+        return low not in unlocked_set
+    return low in locked_set
+
+def scan_category(cat_info, mo_phong_locked: bool):
     folder_id = cat_info["id"]
     folder_path = os.path.join(BASE_DIR, folder_id)
     os.makedirs(folder_path, exist_ok=True)
@@ -92,19 +166,33 @@ def scan_category(cat_info):
     files.sort(key=natural_key)
 
     now_ts = datetime.datetime.now().timestamp()
+    is_sim_cat = (folder_id == "mo_phong")
+    unlock_code = (MO_PHONG_UNLOCK_CODE or "").strip()
+
     items = []
+    locked_count = 0
     for idx, fname in enumerate(files, start=1):
         fpath = os.path.join(folder_path, fname)
         mtime = os.path.getmtime(fpath)
         is_new = (now_ts - mtime) < (3 * 86400)
-        items.append({
+        rel_file = f"{folder_id}/{fname}"
+        item_locked = is_simulation_item_locked(fname, mo_phong_locked) if is_sim_cat else False
+
+        item_obj = {
             "id": f"{folder_id}__{os.path.splitext(fname)[0]}",
             "title": build_title(folder_id, fpath, fname, idx),
-            "file": f"{folder_id}/{fname}",
+            "file": "" if item_locked else rel_file,
             "tag": detect_tag(fname, cat_info["default_tag"]),
             "is_new": is_new
-        })
-    return {
+        }
+        if item_locked:
+            locked_count += 1
+            item_obj["locked"] = True
+            if unlock_code:
+                item_obj["file_enc"] = encode_file_path(rel_file, unlock_code)
+        items.append(item_obj)
+
+    cat_out = {
         "id": cat_info["id"],
         "name": cat_info["name"],
         "icon": cat_info["icon"],
@@ -114,13 +202,41 @@ def scan_category(cat_info):
         "items": items
     }
 
+    if is_sim_cat:
+        cat_out["lock_control"] = True
+        cat_out["locked"] = bool(mo_phong_locked)
+        cat_out["locked_count"] = locked_count
+        cat_out["lock_message"] = MO_PHONG_LOCK_MESSAGE
+        cat_out["has_unlock_code"] = bool(unlock_code)
+        cat_out["unlock_hash"] = fnv1a_hex("MP_SALT:" + unlock_code) if unlock_code else ""
+
+    return cat_out
+
 def main():
+    args = [a.strip().lower() for a in sys.argv[1:]]
+    mo_phong_locked = MO_PHONG_LOCKED
+
+    if any(a in ("--trangthai", "--status") for a in args):
+        st = "DANG DONG / KHOA" if mo_phong_locked else "DANG MO KHOA"
+        print(f"[TRANG THAI MO PHONG] {st}")
+        print(f"  - Ma mo khoa GV tren web: {'Co (' + str(len(MO_PHONG_UNLOCK_CODE.strip())) + ' ky tu)' if MO_PHONG_UNLOCK_CODE.strip() else 'Tat (Khoa cung)'}")
+        return
+
+    if any(a in ("--khoa", "--dong", "--lock") for a in args):
+        mo_phong_locked = True
+        persist_lock_flag(True)
+        print("[CHE DO] Da chuyen phan Mo phong sang: DONG / KHOA")
+    elif any(a in ("--mo", "--mokhoa", "--unlock") for a in args):
+        mo_phong_locked = False
+        persist_lock_flag(False)
+        print("[CHE DO] Da chuyen phan Mo phong sang: MO KHOA")
+
     categories = []
     known_ids = set()
 
     # 1. Quét 4 thư mục chính
     for cat in DEFAULT_CATEGORIES:
-        categories.append(scan_category(cat))
+        categories.append(scan_category(cat, mo_phong_locked))
         known_ids.add(cat["id"])
 
     # 2. Tự động nhận diện thêm các thư mục mới do thầy tạo thêm nếu có chứa file .html
@@ -139,7 +255,7 @@ def main():
                     "default_tag": pretty_name,
                     "btn_label": "▶ Mở tài liệu"
                 }
-                categories.append(scan_category(extra_cat))
+                categories.append(scan_category(extra_cat, mo_phong_locked))
 
     catalog = {
         "updated_at": datetime.datetime.now().strftime("%d/%m/%Y %H:%M"),
@@ -150,20 +266,25 @@ def main():
     with open(os.path.join(BASE_DIR, "catalog.json"), "w", encoding="utf-8") as f:
         json.dump(catalog, f, ensure_ascii=False, indent=2)
 
-    # Ghi catalog_data.js (để thầy mở trực tiếp index.html offline trên máy tính vẫn chạy được!)
+    # Ghi catalog_data.js (để mở trực tiếp index.html offline trên máy tính vẫn chạy được!)
     with open(os.path.join(BASE_DIR, "catalog_data.js"), "w", encoding="utf-8") as f:
         f.write("window.APP_CATALOG = " + json.dumps(catalog, ensure_ascii=False, indent=2) + ";\n")
 
     print("=== CAP NHAT DANH SACH THANH CONG ===")
     for c in categories:
-        print(f"  - {c['name']} ({c['id']}/): {len(c['items'])} file")
+        extra = ""
+        if c["id"] == "mo_phong":
+            status_txt = "DANG DONG/KHOA" if c.get("locked") else "DANG MO"
+            extra = f"  [{status_txt} | Khoa {c.get('locked_count', 0)}/{len(c['items'])} file]"
+        print(f"  - {c['name']} ({c['id']}/): {len(c['items'])} file{extra}")
 
     # Tự động push lên GitHub Pages nếu thư mục đã kết nối Git
     if os.path.isdir(os.path.join(BASE_DIR, ".git")):
         print("\n[GIT] Dang day ban cap nhat len GitHub Pages...")
         try:
             subprocess.run(["git", "add", "."], cwd=BASE_DIR, check=True)
-            res = subprocess.run(["git", "commit", "-m", f"Cap nhat danh muc {catalog['updated_at']}"], cwd=BASE_DIR)
+            msg_state = "Khoa mo phong" if mo_phong_locked else "Mo khoa mo phong"
+            res = subprocess.run(["git", "commit", "-m", f"Cap nhat danh muc ({msg_state}) {catalog['updated_at']}"], cwd=BASE_DIR)
             if res.returncode == 0:
                 subprocess.run(["git", "push"], cwd=BASE_DIR, check=True)
                 print("[THANH CONG] Web App da tu dong cap nhat tren mang!")
@@ -172,7 +293,7 @@ def main():
         except Exception as e:
             print("[LOI GIT]", e)
     else:
-        print("\n[GOI Y] Thay co the mo thu index.html ngay tren may tinh, hoac keo tha thu muc len Netlify / ket noi GitHub Pages de lay link gui Zalo & Facebook.")
+        print("\n[GOI Y] Co the mo thu index.html ngay tren may tinh, hoac day len GitHub Pages / Netlify.")
 
 if __name__ == "__main__":
     main()

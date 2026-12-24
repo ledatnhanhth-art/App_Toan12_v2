@@ -16,23 +16,36 @@
     }
     </script>
     <style>
-        body {
+        * { box-sizing: border-box; }
+        html, body {
             font-family: 'Inter', sans-serif;
             margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
             overflow: hidden;
-            background-color: #cbd5e1;
+            background-color: #0f172a;
             user-select: none;
         }
+        /* Main Viewport Wrapper: strictly sits between top bar and bottom bar */
+        #viewport-wrap {
+            position: relative;
+            flex: 1 1 auto;
+            min-width: 0;
+            min-height: 0;
+            overflow: hidden;
+            background-color: #cce7ff;
+        }
         #canvas-container {
-            position: fixed;
+            position: absolute;
             inset: 0;
-            width: 100vw;
-            height: 100vh;
+            width: 100%;
+            height: 100%;
             z-index: 1;
         }
-        /* Projected 3D -> 2D Labels Overlay */
+        /* Projected 3D -> 2D Labels Overlay clipped strictly inside viewport-wrap */
         #labels-layer {
-            position: fixed;
+            position: absolute;
             inset: 0;
             pointer-events: none;
             z-index: 10;
@@ -46,12 +59,12 @@
             font-size: 13px;
             padding: 2px 7px;
             border-radius: 6px;
-            background: rgba(15, 23, 42, 0.85);
+            background: rgba(15, 23, 42, 0.88);
             color: #ffffff;
-            border: 1.5px solid rgba(255, 255, 255, 0.85);
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+            border: 1.5px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
             white-space: nowrap;
-            transition: opacity 0.15s ease;
+            transition: opacity 0.12s ease;
         }
         .dim-label {
             position: absolute;
@@ -60,11 +73,12 @@
             font-size: 11px;
             padding: 2px 6px;
             border-radius: 5px;
-            background: rgba(255, 255, 255, 0.92);
+            background: rgba(255, 255, 255, 0.94);
             color: #0f172a;
             border: 1px solid rgba(15, 23, 42, 0.25);
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
             white-space: nowrap;
+            transition: opacity 0.12s ease;
         }
         /* Custom Slider */
         input[type=range] {
@@ -89,146 +103,194 @@
             box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
             margin-top: -6.5px;
         }
-        .panel-transition {
-            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s ease;
+        /* Collapsible Side Control Panel (never overlaps 3D scene on desktop) */
+        #controlPanel {
+            width: 330px;
+            flex-shrink: 0;
+            transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, padding 0.25s ease, border-width 0.25s ease;
+        }
+        #controlPanel.is-hidden {
+            width: 0 !important;
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+            border-left-width: 0 !important;
+            opacity: 0;
+            overflow: hidden;
+            pointer-events: none;
+        }
+        /* On small screens, panel acts as a neat drawer inside workspace without touching top/bottom bars */
+        @media (max-width: 768px) {
+            #controlPanel {
+                position: absolute;
+                top: 0;
+                right: 0;
+                bottom: 0;
+                z-index: 30;
+                width: min(320px, 88vw);
+                box-shadow: -8px 0 24px rgba(15, 23, 42, 0.25);
+            }
+            #controlPanel.is-hidden {
+                width: min(320px, 88vw) !important;
+                transform: translateX(105%);
+                padding-left: 14px !important;
+                padding-right: 14px !important;
+            }
         }
     </style>
 </head>
-<body>
+<body class="h-screen w-screen flex flex-col bg-slate-900">
 
-    <!-- 3D WebGL Viewport -->
-    <div id="canvas-container"></div>
+    <!-- 1. SLIM TOP HEADER BAR (Nằm ngoài khung 3D, không bao giờ che mô phỏng) -->
+    <header class="h-12 shrink-0 bg-slate-900 text-white px-3 sm:px-4 border-b border-slate-700/80 flex items-center justify-between gap-2 z-30">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-7 h-7 rounded-lg bg-red-600 flex items-center justify-center font-extrabold text-xs shadow shrink-0">3D</div>
+            <div class="min-w-0">
+                <h1 class="text-xs sm:text-sm font-bold leading-tight truncate">Tối Ưu Độ Dài Thang Xe Cứu Hỏa – Toán 12</h1>
+                <p class="text-[10px] text-slate-400 hidden sm:block leading-tight">Kéo chuột xoay 360° • Cuộn để phóng to/thu nhỏ • Chuột phải để di chuyển khung hình</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+            <button id="btnQuickPlay" class="bg-red-600 hover:bg-red-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition" title="Phát / Tạm dừng kịch bản 5 cảnh">
+                <span id="quickPlayIcon">▶</span>
+                <span class="hidden md:inline" id="quickPlayText">Phát 5 cảnh</span>
+            </button>
+            <button id="btnTogglePanel" class="bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+                <span id="toggleIcon">☰</span>
+                <span id="toggleText">Hiện bảng điều khiển</span>
+            </button>
+        </div>
+    </header>
 
-    <!-- 3D Projected Math Labels -->
-    <div id="labels-layer">
-        <div id="lbl-A" class="math-label" style="background:#2563eb;">A</div>
-        <div id="lbl-N" class="math-label" style="background:#d97706;">N</div>
-        <div id="lbl-M" class="math-label" style="background:#334155;">M</div>
-        <div id="lbl-B" class="math-label" style="background:#334155;">B</div>
-        <div id="lbl-C" class="math-label" style="background:#dc2626;">C</div>
-        <div id="lbl-H" class="math-label" style="background:#475569; font-size:11px;">H</div>
+    <!-- 2. MAIN WORKSPACE (3D Viewport + Collapsible Right Control Panel) -->
+    <div class="flex-1 flex min-h-0 relative overflow-hidden">
 
-        <div id="dim-canopy-w" class="dim-label">MN = 10 m</div>
-        <div id="dim-canopy-h" class="dim-label">10 m</div>
-        <div id="dim-nh" class="dim-label" style="color:#0369a1;">8 m</div>
-        <div id="dim-2m" class="dim-label">2 m</div>
-        <div id="dim-x" class="dim-label" style="color:#dc2626; border-color:#fca5a5;">x = 8,62 m</div>
-        <div id="dim-L" class="dim-label" style="background:#059669; color:#fff; border-color:#fff; font-size:12px;">AC ≈ 25,40 m</div>
-    </div>
+        <!-- 3D WebGL Viewport (Co giãn tự động khi ẩn/hiện bảng điều khiển) -->
+        <div id="viewport-wrap">
+            <div id="canvas-container"></div>
 
-    <!-- Top-Left Title & Toggle Panel Button -->
-    <div class="fixed top-3 left-3 z-20 flex flex-wrap items-center gap-2">
-        <div class="bg-slate-900/85 backdrop-blur-md text-white px-3.5 py-2 rounded-2xl shadow-lg border border-white/10 flex items-center gap-2.5">
-            <div class="w-7 h-7 rounded-lg bg-red-600 flex items-center justify-center font-extrabold text-xs shadow">3D</div>
+            <!-- 3D Projected Math Labels -->
+            <div id="labels-layer">
+                <div id="lbl-A" class="math-label" style="background:#2563eb;">A</div>
+                <div id="lbl-N" class="math-label" style="background:#d97706;">N</div>
+                <div id="lbl-M" class="math-label" style="background:#334155;">M</div>
+                <div id="lbl-B" class="math-label" style="background:#334155;">B</div>
+                <div id="lbl-C" class="math-label" style="background:#dc2626;">C</div>
+                <div id="lbl-H" class="math-label" style="background:#475569; font-size:11px;">H</div>
+
+                <div id="dim-canopy-w" class="dim-label">MN = 10 m</div>
+                <div id="dim-canopy-h" class="dim-label">10 m</div>
+                <div id="dim-nh" class="dim-label" style="color:#0369a1;">8 m</div>
+                <div id="dim-2m" class="dim-label">2 m</div>
+                <div id="dim-x" class="dim-label" style="color:#dc2626; border-color:#fca5a5;">x = 8,62 m</div>
+                <div id="dim-L" class="dim-label" style="background:#059669; color:#fff; border-color:#fff; font-size:12px;">AC ≈ 25,40 m</div>
+            </div>
+        </div>
+
+        <!-- Right Collapsible Control Panel (Mặc định ẨN khi lần đầu mở trang) -->
+        <aside id="controlPanel" class="is-hidden h-full overflow-y-auto bg-white border-l border-slate-200 p-3.5 flex flex-col gap-3">
+
+            <!-- Panel Header (Mobile/Desktop quick close) -->
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                <span class="text-xs font-extrabold text-slate-800 uppercase tracking-wide">Bảng điều khiển mô phỏng</span>
+                <button id="btnClosePanel" class="text-slate-400 hover:text-slate-700 text-xs font-bold px-2 py-0.5 rounded-md hover:bg-slate-100 transition" title="Đóng bảng điều khiển">✕ Ẩn</button>
+            </div>
+
+            <!-- Camera Presets -->
             <div>
-                <h1 class="text-xs sm:text-sm font-bold leading-tight">Tối Ưu Độ Dài Thang Xe Cứu Hỏa</h1>
-                <p class="text-[10px] text-slate-300">Kéo chuột xoay 360° • Cuộn để phóng to/thu nhỏ</p>
+                <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Góc nhìn Camera</div>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button id="cam3D" class="py-1.5 px-2 rounded-lg bg-slate-900 text-white text-[11px] font-semibold shadow-sm hover:bg-slate-800 transition">
+                        Phối cảnh 3D
+                    </button>
+                    <button id="cam2D" class="py-1.5 px-2 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold border border-slate-200 hover:bg-slate-200 transition">
+                        Mặt cắt 2D
+                    </button>
+                    <button id="camTop" class="py-1.5 px-2 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold border border-slate-200 hover:bg-slate-200 transition">
+                        Trên cao
+                    </button>
+                </div>
             </div>
-        </div>
-        <button id="btnTogglePanel" class="bg-white/90 hover:bg-white backdrop-blur-md text-slate-800 px-3 py-2 rounded-xl shadow-md border border-slate-200 text-xs font-bold flex items-center gap-1.5 transition">
-            <span id="toggleIcon">✕</span>
-            <span id="toggleText">Ẩn bảng điều khiển</span>
-        </button>
+
+            <!-- Storyboard Playback Controls -->
+            <div class="grid grid-cols-2 gap-1.5">
+                <button id="btnPlay" class="col-span-2 py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-2 transition">
+                    <span id="playIcon">▶</span>
+                    <span id="playText">Phát kịch bản 5 cảnh</span>
+                </button>
+                <button id="btnOptimal" class="py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] shadow-sm transition">
+                    ★ Vị trí tối ưu (8,62 m)
+                </button>
+                <button id="btnReset" class="py-2 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] border border-slate-200 transition">
+                    ↺ Chạy lại từ đầu
+                </button>
+            </div>
+
+            <!-- Interactive Slider x = CH -->
+            <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200">
+                <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+                    <span class="text-slate-700">Khoảng cách <span class="italic font-bold text-slate-900">x = CH</span></span>
+                    <span id="valSlider" class="px-2 py-0.5 rounded-md bg-slate-900 text-white font-mono text-[11px]">8,62 m</span>
+                </div>
+                <input id="xSlider" type="range" min="3.5" max="20.0" step="0.02" value="8.62" class="w-full">
+                <div class="flex justify-between text-[10px] text-slate-500 font-medium mt-1">
+                    <span>3,5 m</span>
+                    <span class="text-emerald-700 font-bold">8,62 m (Tối ưu)</span>
+                    <span>20,0 m</span>
+                </div>
+            </div>
+
+            <!-- Real-time Metrics -->
+            <div class="grid grid-cols-3 gap-1.5">
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 text-center">
+                    <div class="text-[9px] font-bold text-slate-500 uppercase">x = CH</div>
+                    <div id="mX" class="text-xs sm:text-sm font-extrabold text-slate-800 mt-0.5">8,62 m</div>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 text-center">
+                    <div class="text-[9px] font-bold text-slate-500 uppercase">Độ cao A</div>
+                    <div id="mYA" class="text-xs sm:text-sm font-extrabold text-blue-700 mt-0.5">19,28 m</div>
+                </div>
+                <div id="mLCard" class="bg-emerald-50 border border-emerald-400 rounded-xl p-2 text-center">
+                    <div class="text-[9px] font-bold text-emerald-700 uppercase">Thang AC</div>
+                    <div id="mL" class="text-xs sm:text-sm font-extrabold text-emerald-700 mt-0.5">25,40 m</div>
+                </div>
+            </div>
+
+            <!-- Optimal Status Pill -->
+            <div id="statusPill" class="text-center text-[11px] font-bold py-1.5 px-2.5 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-300">
+                ✓ Đang ở vị trí tối ưu (AC_min ≈ 25,40 m)
+            </div>
+
+            <!-- Mini 2D Graph L(x) -->
+            <div class="flex flex-col gap-1">
+                <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-bold text-slate-600 uppercase">Đồ thị L(x) = (x+10)√(1 + 64/x²)</span>
+                    <label class="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-600 cursor-pointer">
+                        <input id="chkLabels" type="checkbox" checked class="accent-emerald-600">
+                        <span>Nhãn 3D</span>
+                    </label>
+                </div>
+                <div class="w-full h-[125px] bg-slate-50 rounded-xl border border-slate-200 overflow-hidden">
+                    <canvas id="graphCanvas" class="w-full h-full block"></canvas>
+                </div>
+            </div>
+        </aside>
     </div>
 
-    <!-- Right Floating Control Panel -->
-    <aside id="controlPanel" class="panel-transition fixed top-3 right-3 z-20 w-[310px] sm:w-[330px] max-h-[calc(100vh-95px)] overflow-y-auto bg-white/92 backdrop-blur-md rounded-2xl shadow-2xl border border-slate-200/90 p-3.5 flex flex-col gap-3">
-
-        <!-- Camera Presets -->
-        <div>
-            <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Góc nhìn Camera</div>
-            <div class="grid grid-cols-3 gap-1.5">
-                <button id="cam3D" class="py-1.5 px-2 rounded-lg bg-slate-900 text-white text-[11px] font-semibold shadow-sm hover:bg-slate-800 transition">
-                    Phối cảnh 3D
-                </button>
-                <button id="cam2D" class="py-1.5 px-2 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold border border-slate-200 hover:bg-slate-200 transition">
-                    Mặt cắt 2D
-                </button>
-                <button id="camTop" class="py-1.5 px-2 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold border border-slate-200 hover:bg-slate-200 transition">
-                    Trên cao
-                </button>
-            </div>
-        </div>
-
-        <!-- Storyboard Playback Controls -->
-        <div class="grid grid-cols-2 gap-1.5">
-            <button id="btnPlay" class="col-span-2 py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-2 transition">
-                <span id="playIcon">▶</span>
-                <span id="playText">Phát kịch bản 5 cảnh</span>
-            </button>
-            <button id="btnOptimal" class="py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] shadow-sm transition">
-                ★ Vị trí tối ưu (8,62 m)
-            </button>
-            <button id="btnReset" class="py-2 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] border border-slate-200 transition">
-                ↺ Chạy lại từ đầu
-            </button>
-        </div>
-
-        <!-- Interactive Slider x = CH -->
-        <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200">
-            <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
-                <span class="text-slate-700">Khoảng cách <span class="italic font-bold text-slate-900">x = CH</span></span>
-                <span id="valSlider" class="px-2 py-0.5 rounded-md bg-slate-900 text-white font-mono text-[11px]">8,62 m</span>
-            </div>
-            <input id="xSlider" type="range" min="3.5" max="20.0" step="0.02" value="8.62" class="w-full">
-            <div class="flex justify-between text-[10px] text-slate-500 font-medium mt-1">
-                <span>3,5 m</span>
-                <span class="text-emerald-700 font-bold">8,62 m (Tối ưu)</span>
-                <span>20,0 m</span>
-            </div>
-        </div>
-
-        <!-- Real-time Metrics -->
-        <div class="grid grid-cols-3 gap-1.5">
-            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 text-center">
-                <div class="text-[9px] font-bold text-slate-500 uppercase">x = CH</div>
-                <div id="mX" class="text-xs sm:text-sm font-extrabold text-slate-800 mt-0.5">8,62 m</div>
-            </div>
-            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 text-center">
-                <div class="text-[9px] font-bold text-slate-500 uppercase">Độ cao A</div>
-                <div id="mYA" class="text-xs sm:text-sm font-extrabold text-blue-700 mt-0.5">19,28 m</div>
-            </div>
-            <div id="mLCard" class="bg-emerald-50 border border-emerald-400 rounded-xl p-2 text-center">
-                <div class="text-[9px] font-bold text-emerald-700 uppercase">Thang AC</div>
-                <div id="mL" class="text-xs sm:text-sm font-extrabold text-emerald-700 mt-0.5">25,40 m</div>
-            </div>
-        </div>
-
-        <!-- Optimal Status Pill -->
-        <div id="statusPill" class="text-center text-[11px] font-bold py-1.5 px-2.5 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-300">
-            ✓ Đang ở vị trí tối ưu (AC_min ≈ 25,40 m)
-        </div>
-
-        <!-- Mini 2D Graph L(x) -->
-        <div class="flex flex-col gap-1">
-            <div class="flex items-center justify-between">
-                <span class="text-[10px] font-bold text-slate-600 uppercase">Đồ thị L(x) = (x+10)√(1 + 64/x²)</span>
-                <label class="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-600 cursor-pointer">
-                    <input id="chkLabels" type="checkbox" checked class="accent-emerald-600">
-                    <span>Nhãn 3D</span>
-                </label>
-            </div>
-            <div class="w-full h-[115px] bg-slate-50 rounded-xl border border-slate-200 overflow-hidden">
-                <canvas id="graphCanvas" class="w-full h-full block"></canvas>
-            </div>
-        </div>
-    </aside>
-
-    <!-- Bottom Subtitle & Storyboard Progress Bar -->
-    <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[94vw] max-w-2xl bg-slate-900/88 backdrop-blur-md text-white rounded-2xl px-4 py-2.5 shadow-xl border border-white/10">
-        <div class="flex items-center justify-between gap-2 mb-1">
-            <span id="sceneBadge" class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-bold uppercase tracking-wide">
+    <!-- 3. SLIM BOTTOM SUBTITLE BAR (Nằm dưới khung 3D, không bao giờ che xe cứu hỏa) -->
+    <footer class="shrink-0 bg-slate-900 text-white px-3 sm:px-4 py-2 border-t border-slate-700/80 z-30">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <span id="sceneBadge" class="shrink-0 px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-bold uppercase tracking-wide">
                 Tương tác 3D
             </span>
-            <span id="sceneStep" class="text-[11px] font-mono text-slate-300">Sẵn sàng</span>
+            <p id="subtitleText" class="flex-1 text-xs sm:text-[13px] text-slate-100 font-medium truncate sm:whitespace-normal leading-snug m-0">
+                Nhấn "Hiện bảng điều khiển" để kéo thanh trượt x hoặc nhấn "Phát 5 cảnh" để xem kịch bản tối ưu độ dài thang.
+            </p>
+            <span id="sceneStep" class="shrink-0 text-[11px] font-mono text-slate-400 hidden sm:inline">Sẵn sàng</span>
         </div>
-        <p id="subtitleText" class="text-xs sm:text-sm text-slate-100 font-medium leading-snug">
-            Kéo thanh trượt x hoặc nhấn "Phát kịch bản 5 cảnh" để xem xe cứu hỏa giương thang qua điểm N và chạm tường tại A.
-        </p>
-        <div class="w-full h-1 bg-slate-700 rounded-full overflow-hidden mt-2">
+        <div class="w-full h-1 bg-slate-700 rounded-full overflow-hidden mt-1.5">
             <div id="progressBar" class="h-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-400 w-0"></div>
         </div>
-    </div>
+    </footer>
 
     <script type="module">
         import * as THREE from 'three';
@@ -253,16 +315,21 @@
         // =========================================================
         // 2. THREE.JS SCENE, CAMERA, RENDERER & LIGHTING
         // =========================================================
+        const viewportWrap = document.getElementById('viewport-wrap');
         const container = document.getElementById('canvas-container');
+
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0xcce7ff);
-        scene.fog = new THREE.FogExp2(0xcce7ff, 0.0065);
+        scene.fog = new THREE.FogExp2(0xcce7ff, 0.0055);
 
-        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.2, 300);
-        camera.position.set(-28, 18, 30);
+        const initW = Math.max(1, viewportWrap.clientWidth);
+        const initH = Math.max(1, viewportWrap.clientHeight);
+        const camera = new THREE.PerspectiveCamera(42, initW / initH, 0.2, 320);
+        // Balanced initial camera so truck, canopy, ladder & point A are completely visible
+        camera.position.set(-38, 18, 46);
 
         const renderer = new THREE.WebGLRenderer({ antialias: true });
-        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setSize(initW, initH);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -273,13 +340,13 @@
         const controls = new OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.06;
-        controls.maxPolarAngle = Math.PI / 2 - 0.02; // Keep above ground
+        controls.maxPolarAngle = Math.PI / 2 - 0.02;
         controls.minDistance = 8;
-        controls.maxDistance = 95;
-        controls.target.set(-7, 11, 0);
+        controls.maxDistance = 105;
+        controls.target.set(-9.5, 11.5, 0);
 
-        // Lighting: Hemisphere + Sun DirectionalLight with soft shadows
-        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x64748b, 0.75);
+        // Lighting
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x64748b, 0.78);
         hemiLight.position.set(0, 50, 0);
         scene.add(hemiLight);
 
@@ -301,25 +368,24 @@
         // =========================================================
         // 3. ENVIRONMENT: ROAD, SIDEWALK, BUILDING, CANOPY, TREES
         // =========================================================
-        // Base Ground
-        const groundGeo = new THREE.PlaneGeometry(240, 240);
-        const groundMat = new THREE.MeshStandardMaterial({ color: 0x86efac, roughness: 0.95 });
-        const ground = new THREE.Mesh(groundGeo, groundMat);
+        const ground = new THREE.Mesh(
+            new THREE.PlaneGeometry(240, 240),
+            new THREE.MeshStandardMaterial({ color: 0x86efac, roughness: 0.95 })
+        );
         ground.rotation.x = -Math.PI / 2;
         ground.position.y = -0.05;
         ground.receiveShadow = true;
         scene.add(ground);
 
-        // Asphalt Road (x < -10)
-        const roadGeo = new THREE.PlaneGeometry(80, 22);
-        const roadMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.88 });
-        const road = new THREE.Mesh(roadGeo, roadMat);
+        const road = new THREE.Mesh(
+            new THREE.PlaneGeometry(80, 22),
+            new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.88 })
+        );
         road.rotation.x = -Math.PI / 2;
         road.position.set(-48, 0.01, 0);
         road.receiveShadow = true;
         scene.add(road);
 
-        // Road center dashed yellow markings
         const dashMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
         for (let rx = -80; rx <= -12; rx += 5) {
             const dash = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.22), dashMat);
@@ -328,20 +394,17 @@
             scene.add(dash);
         }
 
-        // Sidewalk plaza under canopy (x from -11 to 18)
-        const plazaGeo = new THREE.BoxGeometry(30, 0.16, 26);
-        const plazaMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 });
-        const plaza = new THREE.Mesh(plazaGeo, plazaMat);
+        const plaza = new THREE.Mesh(
+            new THREE.BoxGeometry(30, 0.16, 26),
+            new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 })
+        );
         plaza.position.set(4, 0.04, 0);
         plaza.receiveShadow = true;
         scene.add(plaza);
 
-        // Tall Building (x >= 0, height 38m, z in [-10, 10])
+        // Tall Building
         const bGroup = new THREE.Group();
-        const bDepth = 16;
-        const bHeight = 38;
-        const bWidth = 20;
-
+        const bDepth = 16, bHeight = 38, bWidth = 20;
         const concreteMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 });
         const buildingBody = new THREE.Mesh(new THREE.BoxGeometry(bDepth, bHeight, bWidth), concreteMat);
         buildingBody.position.set(bDepth / 2, bHeight / 2, 0);
@@ -349,23 +412,16 @@
         buildingBody.receiveShadow = true;
         bGroup.add(buildingBody);
 
-        // Glass Windows & Floor Ledges on front wall (x = 0)
-        const glassMat = new THREE.MeshStandardMaterial({
-            color: 0x38bdf8,
-            roughness: 0.15,
-            metalness: 0.55
-        });
+        const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15, metalness: 0.55 });
         const frameMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 });
 
         for (let floor = 1; floor <= 9; floor++) {
             const fy = floor * 3.8 + 0.5;
             if (fy > 36.5) break;
-            // Horizontal concrete ledge
             const ledge = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.35, bWidth + 0.2), frameMat);
             ledge.position.set(-0.05, fy - 1.5, 0);
             bGroup.add(ledge);
 
-            // Windows along Z
             for (let wz = -7.5; wz <= 7.5; wz += 3.0) {
                 const win = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 2.2), glassMat);
                 win.position.set(-0.02, fy, wz);
@@ -373,30 +429,34 @@
             }
         }
 
-        // Lobby Entrance Doors at ground level
         const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.3, 4.2, 6.4), frameMat);
         doorFrame.position.set(-0.05, 2.1, 0);
         bGroup.add(doorFrame);
-        const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(0.36, 3.8, 5.8), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.1, metalness: 0.6 }));
+        const doorGlass = new THREE.Mesh(
+            new THREE.BoxGeometry(0.36, 3.8, 5.8),
+            new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.1, metalness: 0.6 })
+        );
         doorGlass.position.set(-0.06, 1.95, 0);
         bGroup.add(doorGlass);
         scene.add(bGroup);
 
-        // Canopy (Mái che): x in [-10, 0], top at y = 10, thickness = 0.6, z in [-6, 6]
-        const canopyMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.35 });
-        const canopyTop = new THREE.Mesh(new THREE.BoxGeometry(CANOPY_W, 0.6, 12), canopyMat);
+        // Canopy (Mái che)
+        const canopyTop = new THREE.Mesh(
+            new THREE.BoxGeometry(CANOPY_W, 0.6, 12),
+            new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.35 })
+        );
         canopyTop.position.set(-CANOPY_W / 2, CANOPY_H - 0.3, 0);
         canopyTop.castShadow = true;
         canopyTop.receiveShadow = true;
         scene.add(canopyTop);
 
-        // Canopy accent rim at x = -10 (line N)
-        const rimMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3, metalness: 0.5 });
-        const canopyRim = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.64, 12.04), rimMat);
+        const canopyRim = new THREE.Mesh(
+            new THREE.BoxGeometry(0.18, 0.64, 12.04),
+            new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3, metalness: 0.5 })
+        );
         canopyRim.position.set(-CANOPY_W, CANOPY_H - 0.3, 0);
         scene.add(canopyRim);
 
-        // 2 Slender Columns at z = -5 and z = +5 (leaving z = 0 completely clear)
         const colGeo = new THREE.CylinderGeometry(0.24, 0.24, CANOPY_H - 0.6, 16);
         const colMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.5, roughness: 0.4 });
         [-5, 5].forEach((cz) => {
@@ -407,7 +467,6 @@
             scene.add(col);
         });
 
-        // Stylized 3D Trees for natural urban feel
         function addTree(tx, tz) {
             const tg = new THREE.Group();
             const trunk = new THREE.Mesh(
@@ -448,43 +507,35 @@
         const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8, roughness: 0.2 });
         const tireMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
 
-        // Note: Truck local origin (0, 0, 0) is directly below pivot C(0, 2, 0)
-        // Front of truck faces +X (toward building)
         const rearBody = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.7, 2.5), redMat);
         rearBody.position.set(-0.6, 1.35, 0);
         rearBody.castShadow = true;
         rearBody.receiveShadow = true;
         truckGroup.add(rearBody);
 
-        // White side stripes
         const stripe = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.26, 2.54), whiteMat);
         stripe.position.set(0.45, 1.15, 0);
         truckGroup.add(stripe);
 
-        // Front Cab
         const cab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.0, 2.48), redMat);
         cab.position.set(2.9, 1.5, 0);
         cab.castShadow = true;
         truckGroup.add(cab);
 
-        // Windshield
         const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.85, 2.1), glassMat);
         windshield.position.set(4.02, 1.85, 0);
         truckGroup.add(windshield);
 
-        // Front bumper & grille
         const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.4, 2.6), chromeMat);
         bumper.position.set(4.1, 0.65, 0);
         truckGroup.add(bumper);
 
-        // Stabilizer jacks (chân chống)
         [-1.45, 1.45].forEach((sz) => {
             const jack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.75, 0.28), chromeMat);
             jack.position.set(0.2, 0.38, sz);
             truckGroup.add(jack);
         });
 
-        // Flashing Emergency Beacons (Red & Blue)
         const beaconRedMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 1.5 });
         const beaconBlueMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x3b82f6, emissiveIntensity: 0.2 });
         const beaconL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.28, 0.65), beaconRedMat);
@@ -494,18 +545,15 @@
         beaconR.position.set(3.2, 2.64, 0.55);
         truckGroup.add(beaconR);
 
-        // Turntable base at C(0, 2, 0)
         const turntable = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.75, 0.4, 16), darkRedMat);
         turntable.position.set(0, 2.0, 0);
         truckGroup.add(turntable);
 
-        // 4 Rotating Wheels
         const wheels = [];
-        const wheelPositions = [
+        [
             [-1.8, 0.55, 1.3], [-1.8, 0.55, -1.3],
             [2.6, 0.55, 1.3],  [2.6, 0.55, -1.3]
-        ];
-        wheelPositions.forEach(([wx, wy, wz]) => {
+        ].forEach(([wx, wy, wz]) => {
             const wg = new THREE.Group();
             const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.38, 20), tireMat);
             tire.rotation.x = Math.PI / 2;
@@ -519,12 +567,10 @@
             wheels.push(wg);
         });
 
-        // 3D Rescue Ladder Pivot Group at C(0, 2, 0) inside truckGroup
         const ladderPivot = new THREE.Group();
         ladderPivot.position.set(0, PIVOT_H, 0);
         truckGroup.add(ladderPivot);
 
-        // Ladder materials (normal & optimal glow)
         const railMatNormal = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.75, roughness: 0.25 });
         const railMatOptimal = new THREE.MeshStandardMaterial({
             color: 0xfacc15,
@@ -534,7 +580,6 @@
             roughness: 0.2
         });
 
-        // Build scalable ladder truss along +X (unit length = 1m, scaled by ladderLen)
         const ladderBeamGroup = new THREE.Group();
         ladderPivot.add(ladderBeamGroup);
 
@@ -549,7 +594,6 @@
         railRight.castShadow = true;
         ladderBeamGroup.add(railRight);
 
-        // Fixed-spacing rungs (pool of 45 rungs, shown/hidden based on length)
         const rungGroup = new THREE.Group();
         ladderPivot.add(rungGroup);
         const rungGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.84, 8);
@@ -562,7 +606,6 @@
             rungs.push(rung);
         }
 
-        // Rescue Basket at ladder tip
         const basket = new THREE.Group();
         const basketBase = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 1.0), railMatNormal);
         basket.add(basketBase);
@@ -578,11 +621,7 @@
         scene.add(mathGroup);
 
         function createPointMarker(color) {
-            const mat = new THREE.MeshStandardMaterial({
-                color: color,
-                emissive: color,
-                emissiveIntensity: 0.6
-            });
+            const mat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.6 });
             const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 16), mat);
             mathGroup.add(mesh);
             return mesh;
@@ -602,7 +641,7 @@
 
         function createDashedLine(color) {
             const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-            const mat = new THREE.LineDashedMaterial({ color: color, dashSize: 0.55, gapSize: 0.35 });
+            const mat = new THREE.LineDashedMaterial({ color, dashSize: 0.55, gapSize: 0.35 });
             const line = new THREE.Line(geo, mat);
             mathGroup.add(line);
             return line;
@@ -635,17 +674,24 @@
             storyTime: 0,
             storyDuration: 26.0,
             currentScene: 0,
-            camLerp: null
+            camLerp: null,
+            lastGraphX: null
         };
 
-        function easeInOut(t) {
-            return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-        }
-        function easeOut(t) {
-            return 1 - Math.pow(1 - t, 3);
-        }
+        const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+        const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 
         // DOM references
+        const controlPanel = document.getElementById('controlPanel');
+        const btnTogglePanel = document.getElementById('btnTogglePanel');
+        const btnClosePanel = document.getElementById('btnClosePanel');
+        const toggleIcon = document.getElementById('toggleIcon');
+        const toggleText = document.getElementById('toggleText');
+
+        const btnQuickPlay = document.getElementById('btnQuickPlay');
+        const quickPlayIcon = document.getElementById('quickPlayIcon');
+        const quickPlayText = document.getElementById('quickPlayText');
+
         const xSlider = document.getElementById('xSlider');
         const valSlider = document.getElementById('valSlider');
         const mX = document.getElementById('mX');
@@ -661,7 +707,6 @@
         const playIcon = document.getElementById('playIcon');
         const playText = document.getElementById('playText');
 
-        const labelsLayer = document.getElementById('labels-layer');
         const lbls = {
             A: document.getElementById('lbl-A'),
             N: document.getElementById('lbl-N'),
@@ -676,6 +721,27 @@
             x: document.getElementById('dim-x'),
             L: document.getElementById('dim-L')
         };
+
+        // Panel starts HIDDEN on first load so the 3D scene is 100% unobstructed
+        let panelVisible = false;
+
+        function setPanelVisible(show) {
+            panelVisible = show;
+            if (panelVisible) {
+                controlPanel.classList.remove('is-hidden');
+                toggleIcon.textContent = '✕';
+                toggleText.textContent = 'Ẩn bảng điều khiển';
+                // Redraw graph after CSS transition settles
+                setTimeout(() => { state.lastGraphX = null; drawGraph(); }, 280);
+            } else {
+                controlPanel.classList.add('is-hidden');
+                toggleIcon.textContent = '☰';
+                toggleText.textContent = 'Hiện bảng điều khiển';
+            }
+        }
+
+        btnTogglePanel.addEventListener('click', () => setPanelVisible(!panelVisible));
+        btnClosePanel.addEventListener('click', () => setPanelVisible(false));
 
         function setSubtitle(badge, step, text) {
             sceneBadge.textContent = badge;
@@ -789,16 +855,34 @@
                 playText.textContent = 'Tạm dừng kịch bản';
                 btnPlay.classList.replace('bg-red-600', 'bg-slate-800');
                 btnPlay.classList.replace('hover:bg-red-700', 'hover:bg-slate-900');
+                quickPlayIcon.textContent = '❚❚';
+                quickPlayText.textContent = 'Tạm dừng';
+                btnQuickPlay.classList.replace('bg-red-600', 'bg-amber-600');
+                btnQuickPlay.classList.replace('hover:bg-red-700', 'hover:bg-amber-700');
             } else {
+                const pausedMid = state.storyTime > 0 && state.storyTime < state.storyDuration;
                 playIcon.textContent = '▶';
-                playText.textContent = state.storyTime > 0 && state.storyTime < state.storyDuration ? 'Tiếp tục kịch bản' : 'Phát kịch bản 5 cảnh';
+                playText.textContent = pausedMid ? 'Tiếp tục kịch bản' : 'Phát kịch bản 5 cảnh';
                 btnPlay.classList.replace('bg-slate-800', 'bg-red-600');
                 btnPlay.classList.replace('hover:bg-slate-900', 'hover:bg-red-700');
+                quickPlayIcon.textContent = '▶';
+                quickPlayText.textContent = pausedMid ? 'Tiếp tục' : 'Phát 5 cảnh';
+                btnQuickPlay.classList.replace('bg-amber-600', 'bg-red-600');
+                btnQuickPlay.classList.replace('hover:bg-amber-700', 'hover:bg-red-700');
             }
         }
 
-        // Smooth Camera Transition
-        function moveCameraTo(pos, target) {
+        function togglePlay() {
+            if (state.isPlaying) {
+                state.isPlaying = false;
+            } else {
+                if (state.storyTime >= state.storyDuration || state.currentScene === 0) state.storyTime = 0;
+                state.isPlaying = true;
+            }
+            updatePlayUI();
+        }
+
+        function moveCameraTo(pos, target, activeBtnId) {
             state.camLerp = {
                 startPos: camera.position.clone(),
                 endPos: new THREE.Vector3(...pos),
@@ -806,6 +890,14 @@
                 endTgt: new THREE.Vector3(...target),
                 progress: 0
             };
+            ['cam3D', 'cam2D', 'camTop'].forEach((id) => {
+                const b = document.getElementById(id);
+                if (id === activeBtnId) {
+                    b.className = 'py-1.5 px-2 rounded-lg bg-slate-900 text-white text-[11px] font-semibold shadow-sm hover:bg-slate-800 transition';
+                } else {
+                    b.className = 'py-1.5 px-2 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold border border-slate-200 hover:bg-slate-200 transition';
+                }
+            });
         }
 
         // =========================================================
@@ -815,11 +907,17 @@
         const gCtx = graphCanvas.getContext('2d');
 
         function drawGraph() {
-            const dpr = window.devicePixelRatio || 1;
+            if (!panelVisible) return;
             const rect = graphCanvas.getBoundingClientRect();
-            if (rect.width < 10) return;
-            graphCanvas.width = Math.floor(rect.width * dpr);
-            graphCanvas.height = Math.floor(rect.height * dpr);
+            if (rect.width < 20 || rect.height < 20) return;
+
+            const dpr = window.devicePixelRatio || 1;
+            const tw = Math.floor(rect.width * dpr);
+            const th = Math.floor(rect.height * dpr);
+            if (graphCanvas.width !== tw || graphCanvas.height !== th) {
+                graphCanvas.width = tw;
+                graphCanvas.height = th;
+            }
             gCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
             const w = rect.width, h = rect.height;
@@ -831,7 +929,6 @@
 
             gCtx.clearRect(0, 0, w, h);
 
-            // Grid
             gCtx.strokeStyle = '#e2e8f0';
             gCtx.lineWidth = 1;
             [25, 30, 35].forEach((v) => {
@@ -846,7 +943,6 @@
                 gCtx.fillText(v, pL - 4, y + 3);
             });
 
-            // Axes
             gCtx.strokeStyle = '#475569';
             gCtx.lineWidth = 1.2;
             gCtx.beginPath();
@@ -855,7 +951,6 @@
             gCtx.lineTo(w - pR, pT + gh);
             gCtx.stroke();
 
-            // Curve
             gCtx.strokeStyle = '#2563eb';
             gCtx.lineWidth = 2.2;
             gCtx.beginPath();
@@ -866,7 +961,6 @@
             }
             gCtx.stroke();
 
-            // Optimal dot
             const ox = gx(X_OPT), oy = gy(L_MIN);
             gCtx.fillStyle = '#10b981';
             gCtx.beginPath();
@@ -877,7 +971,6 @@
             gCtx.textAlign = 'left';
             gCtx.fillText('(8,62; 25,4)', ox + 5, oy - 5);
 
-            // Current red dot
             if (state.x >= X_MIN && state.x <= X_MAX) {
                 const cx = gx(state.x), cy = gy(calcL(state.x));
                 gCtx.fillStyle = '#ef4444';
@@ -891,7 +984,7 @@
         }
 
         // =========================================================
-        // 8. PROJECT 3D POSITIONS TO 2D OVERLAY LABELS
+        // 8. PROJECT 3D POSITIONS TO 2D OVERLAY LABELS (Scoped to viewportWrap)
         // =========================================================
         const projVec = new THREE.Vector3();
         function placeLabel(el, wx, wy, wz, visible = true) {
@@ -899,57 +992,33 @@
                 el.style.opacity = '0';
                 return;
             }
+            const vw = viewportWrap.clientWidth;
+            const vh = viewportWrap.clientHeight;
             projVec.set(wx, wy, wz).project(camera);
-            if (projVec.z > 1) {
+            if (projVec.z > 1 || projVec.z < -1) {
                 el.style.opacity = '0';
                 return;
             }
-            const sx = (projVec.x * 0.5 + 0.5) * window.innerWidth;
-            const sy = (-projVec.y * 0.5 + 0.5) * window.innerHeight;
+            const sx = (projVec.x * 0.5 + 0.5) * vw;
+            const sy = (-projVec.y * 0.5 + 0.5) * vh;
+            if (sx < 14 || sx > vw - 14 || sy < 14 || sy > vh - 14) {
+                el.style.opacity = '0';
+                return;
+            }
             el.style.left = `${sx}px`;
             el.style.top = `${sy}px`;
             el.style.opacity = '1';
         }
 
         // =========================================================
-        // 9. UI EVENT LISTENERS
+        // 9. UI EVENT LISTENERS & AUTO-RESIZE OBSERVER
         // =========================================================
-        const controlPanel = document.getElementById('controlPanel');
-        const btnTogglePanel = document.getElementById('btnTogglePanel');
-        const toggleIcon = document.getElementById('toggleIcon');
-        const toggleText = document.getElementById('toggleText');
-        let panelVisible = true;
+        document.getElementById('cam3D').addEventListener('click', () => moveCameraTo([-38, 18, 46], [-9.5, 11.5, 0], 'cam3D'));
+        document.getElementById('cam2D').addEventListener('click', () => moveCameraTo([-10, 12.5, 56], [-10, 12.5, 0], 'cam2D'));
+        document.getElementById('camTop').addEventListener('click', () => moveCameraTo([-11, 52, 18], [-10, 4, 0], 'camTop'));
 
-        btnTogglePanel.addEventListener('click', () => {
-            panelVisible = !panelVisible;
-            if (panelVisible) {
-                controlPanel.style.transform = 'translateX(0)';
-                controlPanel.style.opacity = '1';
-                controlPanel.style.pointerEvents = 'auto';
-                toggleIcon.textContent = '✕';
-                toggleText.textContent = 'Ẩn bảng điều khiển';
-            } else {
-                controlPanel.style.transform = 'translateX(115%)';
-                controlPanel.style.opacity = '0';
-                controlPanel.style.pointerEvents = 'none';
-                toggleIcon.textContent = '☰';
-                toggleText.textContent = 'Hiện bảng điều khiển';
-            }
-        });
-
-        document.getElementById('cam3D').addEventListener('click', () => moveCameraTo([-28, 18, 30], [-7, 11, 0]));
-        document.getElementById('cam2D').addEventListener('click', () => moveCameraTo([-9, 13, 46], [-9, 13, 0]));
-        document.getElementById('camTop').addEventListener('click', () => moveCameraTo([-12, 48, 16], [-10, 4, 0]));
-
-        btnPlay.addEventListener('click', () => {
-            if (state.isPlaying) {
-                state.isPlaying = false;
-            } else {
-                if (state.storyTime >= state.storyDuration || state.currentScene === 0) state.storyTime = 0;
-                state.isPlaying = true;
-            }
-            updatePlayUI();
-        });
+        btnPlay.addEventListener('click', togglePlay);
+        btnQuickPlay.addEventListener('click', togglePlay);
 
         document.getElementById('btnOptimal').addEventListener('click', () => {
             state.isPlaying = false;
@@ -983,11 +1052,19 @@
             mathGroup.visible = state.showLabels;
         });
 
-        window.addEventListener('resize', () => {
-            camera.aspect = window.innerWidth / window.innerHeight;
+        function handleViewportResize() {
+            const w = Math.max(1, viewportWrap.clientWidth);
+            const h = Math.max(1, viewportWrap.clientHeight);
+            camera.aspect = w / h;
             camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-        });
+            renderer.setSize(w, h);
+            state.lastGraphX = null;
+            drawGraph();
+        }
+
+        const ro = new ResizeObserver(handleViewportResize);
+        ro.observe(viewportWrap);
+        window.addEventListener('resize', handleViewportResize);
 
         // =========================================================
         // 10. MAIN RENDER LOOP
@@ -1000,13 +1077,11 @@
             const dt = Math.min(0.05, (now - lastTime) / 1000);
             lastTime = now;
 
-            // Update storyboard if playing
             if (state.isPlaying) {
                 state.storyTime += dt;
                 updateStoryboard(state.storyTime);
             }
 
-            // Smooth camera preset lerp
             if (state.camLerp) {
                 state.camLerp.progress = Math.min(1, state.camLerp.progress + dt * 1.8);
                 const p = easeInOut(state.camLerp.progress);
@@ -1015,12 +1090,10 @@
                 if (state.camLerp.progress >= 1) state.camLerp = null;
             }
 
-            // Flash emergency beacons
             const flash = Math.floor(now / 220) % 2;
             beaconRedMat.emissiveIntensity = flash === 0 ? 2.2 : 0.15;
             beaconBlueMat.emissiveIntensity = flash === 1 ? 2.2 : 0.15;
 
-            // Apply transforms to 3D Truck & Ladder
             truckGroup.position.x = state.truckX;
             ladderPivot.rotation.z = state.ladderAngle;
             ladderBeamGroup.scale.x = state.ladderLen;
@@ -1034,11 +1107,9 @@
                 r.material = activeMat;
             });
             basket.position.set(state.ladderLen, 0, 0);
-            basket.rotation.z = -state.ladderAngle; // Keep basket level
+            basket.rotation.z = -state.ladderAngle;
 
-            // Update 3D Math Markers & Dashed Lines
             const tipX = state.truckX + state.ladderLen * Math.cos(state.ladderAngle);
-            const tipY = PIVOT_H + state.ladderLen * Math.sin(state.ladderAngle);
             const reachedWall = tipX >= -0.35;
 
             ptC.position.set(state.truckX, PIVOT_H, 0);
@@ -1049,7 +1120,6 @@
             setLinePoints(lineCB, new THREE.Vector3(state.truckX, PIVOT_H, 0), new THREE.Vector3(0, PIVOT_H, 0));
             setLinePoints(linePivotH, new THREE.Vector3(state.truckX, 0, 0), new THREE.Vector3(state.truckX, PIVOT_H, 0));
 
-            // Update UI Numbers
             const dispX = Math.max(X_MIN, Math.min(X_MAX, state.x));
             const dispYA = calcYA(dispX);
             const dispL = calcL(dispX);
@@ -1071,30 +1141,41 @@
                 statusPill.textContent = dispX < X_OPT ? '↑ Xe quá gần mái che (A cao, thang dài)' : '↓ Xe quá xa mái che (chân xa, thang dài)';
             }
 
-            // Project 3D Labels
-            placeLabel(lbls.A, 0.5, yA + 0.9, 0, reachedWall);
-            placeLabel(lbls.N, -CANOPY_W - 0.8, CANOPY_H + 1.0, 0, true);
-            placeLabel(lbls.M, 0.7, CANOPY_H + 0.6, 0, true);
-            placeLabel(lbls.B, 0.7, PIVOT_H, 0, true);
-            placeLabel(lbls.C, state.truckX - 0.8, PIVOT_H + 1.1, 0, true);
-            placeLabel(lbls.H, -CANOPY_W, PIVOT_H - 0.8, 0, true);
+            // Project 3D Labels cleanly without overlapping N or MN
+            placeLabel(lbls.A, 0.7, yA + 0.85, 0, reachedWall);
+            placeLabel(lbls.N, -CANOPY_W - 0.9, CANOPY_H + 1.05, 0, true);
+            placeLabel(lbls.M, 0.8, CANOPY_H + 0.55, 0, true);
+            placeLabel(lbls.B, 0.8, PIVOT_H, 0, true);
+            placeLabel(lbls.C, state.truckX - 0.9, PIVOT_H + 1.25, 0, true);
+            placeLabel(lbls.H, -CANOPY_W, PIVOT_H - 0.85, 0, true);
 
-            placeLabel(lbls.canopyW, -CANOPY_W / 2, CANOPY_H + 0.7, 0, true);
-            placeLabel(lbls.canopyH, -1.2, CANOPY_H / 2, 0, true);
-            placeLabel(lbls.nh, -CANOPY_W + 1.1, (CANOPY_H + PIVOT_H) / 2, 0, true);
-            placeLabel(lbls.h2m, state.truckX - 1.2, 1.0, 0, true);
+            placeLabel(lbls.canopyW, -CANOPY_W / 2, CANOPY_H + 0.55, 1.5, true);
+            placeLabel(lbls.canopyH, -1.4, CANOPY_H / 2, 0, true);
+            placeLabel(lbls.nh, -CANOPY_W + 1.15, (CANOPY_H + PIVOT_H) / 2, 0, true);
+            placeLabel(lbls.h2m, state.truckX - 1.4, 0.95, 0, true);
+
             lbls.x.textContent = `x = ${fmtVN(dispX)} m`;
-            placeLabel(lbls.x, (state.truckX - CANOPY_W) / 2, PIVOT_H - 0.9, 0, state.x > 2.5);
+            placeLabel(lbls.x, (state.truckX - CANOPY_W) / 2, PIVOT_H - 0.95, 0, state.x > 2.5);
+
+            // Place AC length badge on upper NA segment so it never covers point N
             lbls.L.textContent = `AC = ${fmtVN(dispL)} m`;
-            placeLabel(lbls.L, (state.truckX + 0) / 2 - 1.2, (PIVOT_H + yA) / 2 + 1.4, 0, reachedWall);
+            const midNA_x = -CANOPY_W * 0.48;
+            const midNA_y = CANOPY_H + (yA - CANOPY_H) * 0.52;
+            placeLabel(lbls.L, midNA_x - 2.2, midNA_y + 1.0, 0, reachedWall);
 
             controls.update();
             renderer.render(scene, camera);
-            drawGraph();
+
+            if (panelVisible && state.lastGraphX !== state.x) {
+                state.lastGraphX = state.x;
+                drawGraph();
+            }
         }
 
         window.onload = function () {
             syncGeometry(X_OPT);
+            setPanelVisible(false);
+            handleViewportResize();
             requestAnimationFrame(animate);
         };
     </script>

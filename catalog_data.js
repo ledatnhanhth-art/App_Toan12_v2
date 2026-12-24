@@ -1,5 +1,5 @@
 window.APP_CATALOG = {
-  "updated_at": "24/12/2026 18:22",
+  "updated_at": "24/12/2026 20:31",
   "categories": [
     {
       "id": "de_12hk1_so_ag",
@@ -99,6 +99,27 @@ window.APP_CATALOG = {
           "file": "de_12hk1_so_ag/de13_AG.html",
           "tag": "Sở An Giang",
           "is_new": true
+        },
+        {
+          "id": "de_12hk1_so_ag__de14_AG ",
+          "title": "Đề Số 14 HK1 An Giang",
+          "file": "de_12hk1_so_ag/de14_AG .html",
+          "tag": "Sở An Giang",
+          "is_new": true
+        },
+        {
+          "id": "de_12hk1_so_ag__de15_AG",
+          "title": "Đề Số 15 HK1 An Giang",
+          "file": "de_12hk1_so_ag/de15_AG.html",
+          "tag": "Sở An Giang",
+          "is_new": true
+        },
+        {
+          "id": "de_12hk1_so_ag__de16_AG",
+          "title": "Đề Số 16 HK1 An Giang",
+          "file": "de_12hk1_so_ag/de16_AG.html",
+          "tag": "Sở An Giang",
+          "is_new": true
         }
       ]
     },
@@ -110,6 +131,34 @@ window.APP_CATALOG = {
       "color": "indigo",
       "btn_label": "✍ Làm bài ngay",
       "items": [
+        {
+          "id": "de_cac_so_da_thi__de_online_hk1_toan12_ha_tinh_2026",
+          "title": "Đề kiểm tra cuối HK1 Toán 12 (2026–2027) - Sở GD&amp;ĐT Hà Tĩnh",
+          "file": "de_cac_so_da_thi/de_online_hk1_toan12_ha_tinh_2026.html",
+          "tag": "Sở Hà Tĩnh",
+          "is_new": true
+        },
+        {
+          "id": "de_cac_so_da_thi__de_online_hk1_toan12_khanh_hoa_1201-v2",
+          "title": "Đề kiểm tra cuối HK1 Toán 12 (2026-2027) - Sở GD&ĐT Khánh Hòa - Mã đề 1201",
+          "file": "de_cac_so_da_thi/de_online_hk1_toan12_khanh_hoa_1201-v2.html",
+          "tag": "Sở Khánh Hòa",
+          "is_new": true
+        },
+        {
+          "id": "de_cac_so_da_thi__de_online_hk1_toan12_lang_son_255",
+          "title": "Đề kiểm tra cuối HK1 Toán 12 (2026–2027) - Sở GD&amp;ĐT Lạng Sơn - Mã đề 255",
+          "file": "de_cac_so_da_thi/de_online_hk1_toan12_lang_son_255.html",
+          "tag": "Sở Lạng Sơn",
+          "is_new": true
+        },
+        {
+          "id": "de_cac_so_da_thi__de_online_hk1_toan12_tay_ninh_204",
+          "title": "Đề kiểm tra cuối HK1 Toán 12 (2026–2027) - Sở GD&amp;ĐT Tây Ninh - Mã đề 204",
+          "file": "de_cac_so_da_thi/de_online_hk1_toan12_tay_ninh_204.html",
+          "tag": "Đề các Sở",
+          "is_new": true
+        },
         {
           "id": "de_cac_so_da_thi__de_online_so_dong_nai_1202",
           "title": "Đề HK1 Toán 12 (2026-2027) - Sở GD&ĐT Đồng Nai - Mã 1202",
@@ -151,13 +200,30 @@ window.APP_CATALOG = {
       "btn_label": "▶ Xem mô phỏng",
       "items": [
         {
-          "id": "mo_phong__m_ph_ng_3d_t_i_u_thang_xe_c_u_h_a",
-          "title": "Mô Phỏng 3D: Tối Ưu Độ Dài Thang Xe Cứu Hỏa – Toán 12",
-          "file": "mo_phong/m_ph_ng_3d_t_i_u_thang_xe_c_u_h_a.html",
+          "id": "mo_phong__mo_phong_3d_flycam_canh_quan",
+          "title": "Mô Phỏng 3D Cảnh Quan: Hai Flycam &amp; Đĩa Chắn Tín Hiệu – Toán 12",
+          "file": "",
           "tag": "Mô phỏng 3D",
-          "is_new": true
+          "is_new": true,
+          "locked": true,
+          "file_enc": "ID8AOy02VAlHDAEzFSU/MSwaal4xDg0XDwQgDzwqKzFlHx0AAEINOT0z"
+        },
+        {
+          "id": "mo_phong__mo_phong_3d_toi_uu_thang_xe_cuu_hoa_fixed",
+          "title": "Mô Phỏng 3D: Tối Ưu Độ Dài Thang Xe Cứu Hỏa – Toán 12",
+          "file": "",
+          "tag": "Mô phỏng 3D",
+          "is_new": true,
+          "locked": true,
+          "file_enc": "ID8AOy02VAlHDAEzFSU/MSwaal4xHA4HMxA4DysjJDddMRAEMQ8QOA83JCQGXAcQBApCDTk9Mw=="
         }
-      ]
+      ],
+      "lock_control": true,
+      "locked": true,
+      "locked_count": 2,
+      "lock_message": "Phần mô phỏng đang tạm đóng. Giáo viên sẽ mở khóa khi giảng bài trên lớp.",
+      "has_unlock_code": true,
+      "unlock_hash": "9da07cbf"
     }
   ]
 };
