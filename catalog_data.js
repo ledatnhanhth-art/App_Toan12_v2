@@ -1,5 +1,5 @@
 window.APP_CATALOG = {
-  "updated_at": "24/12/2026 17:15",
+  "updated_at": "24/12/2026 17:17",
   "categories": [
     {
       "id": "de_12hk1_so_ag",
@@ -143,6 +143,13 @@ window.APP_CATALOG = {
           "title": "Đề HK1 Toán 12 (2026-2027) - Sở GD&ĐT Đồng Nai - Mã 1202",
           "file": "de_cac_so_da_thi/de_online_so_dong_nai_1202.html",
           "tag": "Sở Đồng Nai",
+          "is_new": true
+        },
+        {
+          "id": "de_cac_so_da_thi__de_online_so_phu_tho_1203",
+          "title": "Đề HK1 Toán 12 (2026-2027) - Sở GD&ĐT Phú Thọ - Mã 1203",
+          "file": "de_cac_so_da_thi/de_online_so_phu_tho_1203.html",
+          "tag": "Đề các Sở",
           "is_new": true
         },
         {
