@@ -1,0 +1,23 @@
+HƯỚNG DẪN SỬ DỤNG WEB APP LUYỆN ĐỀ & MÔ PHỎNG TOÁN 12 (BẢN v2)
+===============================================================
+
+1. CẤU TRÚC 4 THƯ MỤC CHÍNH (TỰ ĐỘNG CẬP NHẬT):
+   - de_12hk1_so_ag/    -> Thả các file HTML Đề 12 HK1 Sở An Giang vào đây
+   - de_cac_so_da_thi/  -> Thả các file HTML Đề các Sở đã thi vào đây
+   - de_tn_thpt/        -> Thả các file HTML Đề TN THPT vào đây
+   - mo_phong/          -> Thả các file HTML Mô phỏng 2D/3D vào đây
+
+   * Mở rộng linh hoạt: Nếu sau này thầy tạo thêm thư mục mới (ví dụ: de_vsat/)
+     và thả file .html vào, script cũng TỰ ĐỘNG nhận diện và tạo thêm mục chọn mới!
+
+2. CẬP NHẬT DANH SÁCH TRONG 1 CLICK:
+   - Xóa các file mẫu trong 4 thư mục, chép file .html thật của thầy vào.
+   - Nhấp đúp file: cap_nhat_app.bat
+   - Script sẽ tự sinh cả 2 file:
+     + catalog.json    (chạy online trên GitHub Pages / Netlify)
+     + catalog_data.js (chạy offline ngay khi mở index.html trên máy tính)
+
+3. ĐƯA LÊN MẠNG LẤY 1 LINK CỐ ĐỊNH GỬI ZALO / FACEBOOK:
+   - Đẩy thư mục App_Toan12_v2 lên GitHub (bằng GitHub Desktop) và bật Settings -> Pages.
+   - Từ đó về sau, mỗi khi thêm đề mới hoặc thư mục mới, thầy chỉ cần nhấp đúp
+     cap_nhat_app.bat -> link cũ trên Facebook & nhóm Zalo tự động hiện đề mới ngay!

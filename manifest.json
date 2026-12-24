@@ -1,0 +1,16 @@
+{
+  "name": "Luyện Đề & Mô Phỏng Toán 12",
+  "short_name": "Toán 12",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0F172A",
+  "theme_color": "#1E3A8A",
+  "description": "Đề 12 HK1 Sở AG, Đề các Sở đã thi, Đề TN THPT và Mô phỏng 2D/3D Toán 12.",
+  "icons": [
+    {
+      "src": "./cover.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
